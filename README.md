@@ -6,11 +6,14 @@
 ## 에이전트에게: 이렇게 설치해 주세요
 
 1. **Herdr 앱을 설치하고 한 번 실행**해 두세요. 앱 폴더(`~/.config/herdr-app`)에 `mods/`와 `layouts/`가 생겨야 해요.
-2. 이 저장소를 받아요. 비공개 저장소라 `gh`가 로그인돼 있어야 해요.
+2. 이 저장소를 받아요. **비공개**라서 `speardragon` 계정으로 받아야 하고, `gh`에 그 계정이 로그인돼 있어야 해요(`gh auth status`로 확인).
    ```sh
-   gh repo clone speardragon/herdr-app-config ~/dev/herdr-app-config
+   GH_TOKEN="$(gh auth token --hostname github.com --user speardragon)" \
+     git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+     clone https://github.com/speardragon/herdr-app-config.git ~/dev/herdr-app-config
    ```
-   (`gh auth status`로 계정을 확인하고, 계정이 여럿이면 `speardragon`으로 받아요.)
+   - `gh repo clone`이나 `git clone git@github.com:…`는 쓰지 마세요. 컴퓨터에 다른 계정의 ssh 키나 저장된 인증이 있으면 "Repository not found"로 실패해요.
+   - 토큰은 이 명령에서만 쓰이고 저장되지 않아요.
 3. 설치 스크립트를 실행해요.
    ```sh
    sh ~/dev/herdr-app-config/install.sh
