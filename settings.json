@@ -1,0 +1,16 @@
+{
+  "zoom": 1,
+  "sounds": {
+    "enabled": true
+  },
+  "ui_font": "Geist",
+  "minimum_contrast": 1,
+  "appearance": "dark",
+  "colors": {
+    "dim": "#dde1e7",
+    "done": "#98c379",
+    "foreground": "#ffffff",
+    "muted": "#eef0f3"
+  },
+  "telemetry": false
+}

@@ -1,0 +1,87 @@
+#!/bin/sh
+# Installs this repo's layout, mods, keys and settings into a Herdr app folder
+# (default ~/.config/herdr-app; HERDR_APP_HOME picks another). Safe to run
+# again: whatever it replaces is moved to <app folder>/.install-spare/old-<time>/
+# first, and ntfy-notify's config.js (your own topic) is kept.
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+dest="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+stamp=$(date +%Y%m%d%H%M%S)
+tmp="$dest/.install-spare/tmp"
+old="$dest/.install-spare/old-$stamp"
+
+if [ ! -d "$dest/mods" ] || [ ! -d "$dest/layouts" ]; then
+  echo "No Herdr app folder at $dest." >&2
+  echo "Install the Herdr app and open it once, then run this again." >&2
+  exit 1
+fi
+
+# A mod is put in place whole, by a move from the same disk: the app reads a
+# new mod folder's mod.json the moment the folder shows up, so it must not
+# show up half copied.
+rm -rf "$tmp"
+mkdir -p "$tmp" "$old"
+
+for src in "$here"/mods/*/; do
+  name=$(basename "$src")
+  cp -R "$src" "$tmp/$name"
+  if [ -d "$dest/mods/$name" ]; then
+    [ -f "$dest/mods/$name/config.js" ] && [ "$name" = "ntfy-notify" ] && cp "$dest/mods/$name/config.js" "$tmp/$name/config.js"
+    mkdir -p "$old/mods"
+    mv "$dest/mods/$name" "$old/mods/$name"
+  fi
+  mv "$tmp/$name" "$dest/mods/$name"
+  echo "mod      $name"
+done
+
+# ntfy-notify needs a topic of its own: whoever knows it can read the notices.
+cfg="$dest/mods/ntfy-notify/config.js"
+if [ ! -f "$cfg" ]; then
+  topic="herdr-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 16)"
+  sed "s/CHANGE-ME-TOPIC/$topic/" "$cfg.example" 2>/dev/null >"$cfg" || sed "s/CHANGE-ME-TOPIC/$topic/" "$dest/mods/ntfy-notify/config.example.js" >"$cfg"
+  echo "ntfy     topic $topic  (subscribe to it in the ntfy app to get the notices)"
+fi
+
+put() { # put <file in repo> <path under the app folder>
+  from="$here/$1"
+  to="$dest/$2"
+  if [ -f "$to" ] && cmp -s "$from" "$to"; then
+    echo "same     $2"
+    return
+  fi
+  if [ -f "$to" ]; then
+    mkdir -p "$old/$(dirname "$2")"
+    mv "$to" "$old/$2"
+  fi
+  cp "$from" "$tmp/put" && mv "$tmp/put" "$to"
+  echo "file     $2"
+}
+put layouts/ray-theme.json layouts/ray-theme.json
+put keys.json keys.json
+put settings.json settings.json
+
+rmdir "$old" 2>/dev/null || true
+
+# Show the layout and check every mod, when the app can be reached.
+herdr=""
+for c in herdr-app /Applications/Herdr.app/Contents/MacOS/Herdr "$HOME/Applications/Herdr.app/Contents/MacOS/Herdr"; do
+  if command -v "$c" >/dev/null 2>&1; then herdr="$c"; break; fi
+done
+if [ -n "$herdr" ]; then
+  bad=0
+  for src in "$here"/mods/*/; do
+    name=$(basename "$src")
+    "$herdr" check "$dest/mods/$name" >/dev/null 2>&1 || { echo "CHECK FAILED: $name" >&2; bad=1; }
+  done
+  [ "$bad" = 0 ] && echo "check    every mod loads"
+  "$herdr" do layout.switch '{"name":"ray-theme"}' >/dev/null 2>&1 && echo "layout   ray-theme shown" || echo "layout   open the app and pick ray-theme (Settings, or the command palette)"
+else
+  echo "app      herdr-app not found: open the app and pick the ray-theme layout"
+fi
+
+# Tools some mods use; each mod hides what it can't do without one.
+for tool in gh hc jk codex claude python3 sqlite3; do
+  command -v "$tool" >/dev/null 2>&1 || echo "missing  $tool (optional: see RECIPE.md)"
+done
+echo "done. Restart the app if something looks stale."

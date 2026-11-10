@@ -1,0 +1,63 @@
+# herdr-app-config
+
+내 Herdr 앱 설정 한 벌: `ray-theme` 레이아웃, 직접 만든 mod 20개, 단축키(`keys.json`), 설정(`settings.json`).
+다른 컴퓨터(집)에서도 똑같이 쓰려고 모아 둔 저장소예요. Herdr 0.1.14에서 만들었고 macOS를 기준으로 해요.
+
+## 에이전트에게: 이렇게 설치해 주세요
+
+1. **Herdr 앱을 설치하고 한 번 실행**해 두세요. 앱 폴더(`~/.config/herdr-app`)에 `mods/`와 `layouts/`가 생겨야 해요.
+2. 이 저장소를 받아요. 비공개 저장소라 `gh`가 로그인돼 있어야 해요.
+   ```sh
+   gh repo clone speardragon/herdr-app-config ~/dev/herdr-app-config
+   ```
+   (`gh auth status`로 계정을 확인하고, 계정이 여럿이면 `speardragon`으로 받아요.)
+3. 설치 스크립트를 실행해요.
+   ```sh
+   sh ~/dev/herdr-app-config/install.sh
+   ```
+   - mod 20개, `layouts/ray-theme.json`, `keys.json`, `settings.json`을 앱 폴더에 넣어요.
+   - 바꾸기 전 파일은 `~/.config/herdr-app/.install-spare/old-<시각>/`에 옮겨 둬요. 다시 실행해도 안전해요.
+   - 마지막에 모든 mod가 로드되는지 검사하고 `ray-theme` 레이아웃으로 전환해요. 마지막 줄에 `missing`으로 나온 도구는 선택 사항이에요.
+4. **`RECIPE.md`의 "컴퓨터마다 따로 해야 하는 것"** 을 확인해서 해 주세요 (gh 로그인, ntfy 구독, 상태줄 설정 등).
+5. 앱을 다시 시작하고, 이상이 없는지 확인해요.
+   ```sh
+   /Applications/Herdr.app/Contents/MacOS/Herdr status   # "errors": [] 여야 해요
+   ```
+
+## 들어 있는 것
+
+| 경로 | 내용 |
+|---|---|
+| `layouts/ray-theme.json` | 레이아웃: 사이드바, 탭 줄 오른쪽 패널 6개, 하단 상태 표시줄 |
+| `mods/` | 내가 만든 mod 20개 (아래 표). Herdr 기본 mod는 앱이 알아서 설치하니 넣지 않았어요 |
+| `keys.json` | 단축키: `ctrl-tab`은 에이전트 전환기, `cmd-1…9`는 "열기" |
+| `settings.json` | 글꼴, 색, 소리, 텔레메트리 끔 |
+| `install.sh` | 설치 스크립트 |
+| `RECIPE.md` | mod별 설명과, 컴퓨터마다 따로 해야 하는 것 |
+
+### mod 한눈에 보기
+
+| mod | 하는 일 |
+|---|---|
+| `ray-sidebar` | 왼쪽 사이드바: 머신 탭, 스페이스 트리, 에이전트 줄(색 표시), 스페이스 로고(이모지·글자·이미지·사이트 아이콘), 끌어서 순서 바꾸기 |
+| `ray-chat` | "대화" 패널: `hc run`으로 만든 부모·자식 에이전트끼리 주고받은 메시지를 모아 보고, 물어보기 요청 보내기 |
+| `ray-prs` | "PR" 패널: 이 저장소 PR / 내 PR / 리뷰 요청, 작성자 아바타, 20개씩 페이지 |
+| `ray-jenkins` | "빌드" 패널과 하단 Jenkins 알림 (`jk` 필요) |
+| `ray-sessions` | "세션" 패널: 이 폴더의 Claude Code·Codex 세션 이어하기 |
+| `ray-notes` | "메모" 패널: 스페이스별 Markdown 메모 |
+| `ray-usage` | 하단 사용량 칩과 창: Claude(+Fable), Codex, Antigravity, Grok |
+| `ray-picker` | `⌘P` 검색 창 (스페이스 로고, 에이전트 로고) |
+| `ray-locale` | 한국어/영어 번역 (다른 mod가 `i18n/`을 복사해 써요) |
+| `tabs-big`, `pane-big`, `agents-big`, `spaces-big`, `workspace-chrome-big`, `workspace-status-big` | 큰 글씨 버전의 기본 화면 조각 |
+| `agent-dash` | 에이전트 대시보드(터미널 밖 웹 화면 포함) |
+| `agent-restart`, `my-agent-switcher`, `open-with`, `ntfy-notify` | 에이전트 재시작, 전환기, 외부 앱으로 열기, 휴대폰 알림 |
+
+## 저장소에 일부러 넣지 않은 것
+
+- 개인 데이터: 앱 폴더의 `data/`(mod별 저장소), `shared.json`, 메모(`ray-notes/`), 대화 기록(`ray-chat/`), 로고·아바타 이미지 캐시
+- 비밀: `mods/ntfy-notify/config.js`(알림 토픽), `mods/agent-dash/.web/`(웹 화면 토큰). 설치할 때 컴퓨터마다 새로 만들어져요
+- 앱이 다시 만드는 파일: `gpui-kit.d.ts`, `jsconfig.json`
+
+## 고칠 때
+
+앱 폴더에서 바로 고치고 이 저장소로 되돌려요. 번역은 `mods/ray-locale/locales/`만 고치고 `mods/ray-locale/sync.sh`를 돌리면 다른 mod의 `i18n/`에 복사돼요.

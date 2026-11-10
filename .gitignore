@@ -1,0 +1,9 @@
+# Private to one computer
+mods/ntfy-notify/config.js
+mods/agent-dash/.web/
+# Written by the app
+gpui-kit.d.ts
+jsconfig.json
+__pycache__/
+.DS_Store
+*.bak*
