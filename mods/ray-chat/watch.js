@@ -42,6 +42,10 @@ function agentOf(t, by, old) {
   };
 }
 
+// When the watcher last looked. Module state is shared by every copy of this mod,
+// so a panel or window can tell whether a watcher block is running (see main.js).
+export const beat = { at: 0 };
+
 export class Watcher {
   constructor() {
     this.status = new Map(); // key -> the child's last seen state
@@ -74,6 +78,7 @@ export class Watcher {
 
   // One look. -> true when the log changed.
   async tick(listed) {
+    beat.at = Date.now();
     const links = shared(LINKS) ?? [];
     const live = new Set(listed.map((t) => t.address));
     const terminals = listed.map((t) => {

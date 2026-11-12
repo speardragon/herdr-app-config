@@ -9,7 +9,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
-import { theme, shared, setShared } from "herdr";
+import { theme, shared, setShared, props, closeOverlay } from "herdr";
 import { inventory } from "./inventory.js";
 import { fingerprint, latest, link, off, on, openFolder, remove, unlink, upgrade } from "./actions.js";
 import { list } from "./list.js";
@@ -171,7 +171,8 @@ export default class Mods extends View {
         .child(div().text_size(14.5).font_bold().child(tr("Mods")))
         .child(div().flex_1().text_size(12).text_color(t.dim).child(this.loading ? tr("Loading…") : tr("{n} of yours", { n: mine }) + (updates ? ` · ${tr("{n} to update", { n: updates })}` : "")))
         .child(this.button(t, "mods-check", checking ? "…" : tr("Check all"), tr("Look for updates of the linked mods"), (_e, cx) => this.checkAll(cx)))
-        .child(this.button(t, "mods-reload", "↻", tr("Read the mods folder again"), (_e, cx) => this.reload(cx))))
+        .child(this.button(t, "mods-reload", "↻", tr("Read the mods folder again"), (_e, cx) => this.reload(cx)))
+        .when(Boolean(props()?.overlay), (el) => el.child(this.button(t, "mods-close", "✕", tr("Close"), () => closeOverlay(props().overlay)))))
       .when(Boolean(this.notice) && !this.sel, (el) => el.child(div().mx(12).mt(8).px(10).py(7).rounded(8).bg(this.notice.ok ? `${t.done}1f` : `${t.blocked}1f`)
         .whitespace_normal().text_size(12.5).text_color(t.foreground).child(`${this.notice.name}: ${this.notice.text}`)))
       .when(Boolean(this.error), (el) => el.child(div().p(12).text_size(12.5).text_color(t.blocked).child(this.error)))

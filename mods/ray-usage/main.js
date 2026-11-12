@@ -42,7 +42,8 @@ function describe(r) {
 
 export default class Usage extends View {
   init(_props, cx) {
-    this.popup = props()?.view === "panel";
+    // The popup: opened from the chip (view "panel"), or on its own with mod.open (an overlay).
+    this.popup = props()?.view === "panel" || Boolean(props()?.overlay);
     this.providers = shared(KEY) ?? [];
     this.at = shared(AT_KEY) ?? null; // when the providers were last read
     this.loading = false;

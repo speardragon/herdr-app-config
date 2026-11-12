@@ -23,7 +23,7 @@ const CARD_PAD = 20; // a card's top and bottom padding
 const GAP = 8;
 const LABEL_W = 108;
 const PCT_W = 38;
-const RESET_W = 78;
+const RESET_W = 88;
 const BAR_W = WIDTH - PAD * 2 - 24 - LABEL_W - PCT_W - RESET_W - 24;
 
 const cardHeight = (p) => CARD_PAD + CARD_HEAD + p.rows.length * ROW + (p.stats ? STATS : 0) + (p.note ? NOTE : 0);
@@ -57,7 +57,7 @@ function limitRow(t, color, r) {
     .child(div().w(BAR_W).h(6).flex_none().rounded(3).bg(`${color}30`)
       .child(div().w(fill).h(6).rounded(3).bg(color)))
     .child(div().w(PCT_W).flex_none().text_right().font_medium().text_color(level(t, r.used)).child(r.used === null ? "–" : `${r.used}%`))
-    .child(div().w(RESET_W).flex_none().truncate().text_right().text_size(12).text_color(t.dim).child(r.resets ? tr("resets {at}", { at: when(r.resets) }) : ""));
+    .child(div().w(RESET_W).flex_none().truncate().text_right().text_size(12).text_color(t.dim).child(r.resets ? `↻ ${when(r.resets)}` : ""));
 }
 
 // The box that puts a provider in the status bar's chip; only one with a

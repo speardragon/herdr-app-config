@@ -14,7 +14,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState } from "gpui-base";
 import { theme, props, shared, setShared, terminals, agents, spaces, focused, knownAgents, hc, exec, run, openOverlay, closeOverlay } from "herdr";
 import { EMPTY, load } from "./store.js";
-import { Watcher, REV, OUTBOX, LINKS } from "./watch.js";
+import { Watcher, REV, OUTBOX, LINKS, beat } from "./watch.js";
 import { conversations } from "./model.js";
 import { blocks } from "./rich.js";
 import { list } from "./list.js";
@@ -56,6 +56,9 @@ export default class Chat extends View {
     this.input = InputState.new({ placeholder: tr("Write a message") });
     this.input.on("submit", (_e, cx) => this.send(null, cx));
     cx.timer.every(30_000, (cx) => cx.notify()); // "2 minutes ago" moves on
+    // Without a watcher block in the layout (the mod added on its own, opened as
+    // a window), this copy does the watcher's work while it is open.
+    cx.timer.every(WATCH_MS, (cx) => { if (Date.now() - beat.at > 3 * WATCH_MS) this.watch(cx); });
     // The request form (ask.js): null while shut.
     this.ask = null; // { step, from: address, target: id, kind }
     this.last = null; // the target and kind of the last request sent: the wizard starts on them
@@ -166,6 +169,7 @@ export default class Chat extends View {
   }
 
   watch(cx) {
+    this.watcher ??= new Watcher();
     if (this.busy) return;
     this.busy = true;
     cx.spawn(async () => {
@@ -358,8 +362,9 @@ export default class Chat extends View {
     }
     if (this.ask) return root.child(askForm(t, this.form()));
     if (this.current) return root.child(thread(t, this.current, this.log, this.view(true)));
+    const close = props()?.overlay ? [this.button(t, "chat-close-window", "✕", tr("Close"), () => closeOverlay(props().overlay))] : [];
     return root
-      .child(this.head(t, tr("Chat"), [askButton, this.button(t, "chat-big", tr("Big view"), tr("Open in a window, list and conversation side by side"),
+      .child(this.head(t, tr("Chat"), [askButton, ...close, this.button(t, "chat-big", tr("Big view"), tr("Open in a window, list and conversation side by side"),
         () => openOverlay({ mod: "ray-chat", kind: "window", key: "ray-chat", width: 0.8, height: 660, props: { view: "window" } }))]))
       .when(Boolean(this.notice), (el) => el.child(div().id("chat-notice").flex_none().mx(8).mt(8).px(10).py(7).rounded(8).bg(`${t.accent}1f`).whitespace_normal().text_size(12.5).text_color(t.foreground)
         .cursor_pointer().on_click((_e, cx) => { this.notice = null; cx.notify(); }).child(this.notice)))
