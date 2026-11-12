@@ -160,6 +160,13 @@
                       "content": {
                         "mod": "ray-chat"
                       }
+                    },
+                    {
+                      "id": "mods",
+                      "type": "block",
+                      "content": {
+                        "mod": "ray-mods"
+                      }
                     }
                   ],
                   "active": "files"

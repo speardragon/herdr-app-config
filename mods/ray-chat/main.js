@@ -12,13 +12,15 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState } from "gpui-base";
-import { theme, props, shared, setShared, terminals, agents, focused, knownAgents, hc, run, openOverlay, closeOverlay } from "herdr";
+import { theme, props, shared, setShared, terminals, agents, spaces, focused, knownAgents, hc, exec, run, openOverlay, closeOverlay } from "herdr";
 import { EMPTY, load } from "./store.js";
 import { Watcher, REV, OUTBOX, LINKS } from "./watch.js";
 import { conversations } from "./model.js";
+import { blocks } from "./rich.js";
 import { list } from "./list.js";
 import { thread, STEP } from "./thread.js";
 import { askForm } from "./ask.js";
+import { agentNames } from "./names.js";
 import { KINDS, request } from "./prompt.js";
 import { tr } from "./i18n/i18n.js";
 
@@ -41,6 +43,9 @@ export default class Chat extends View {
     this.open = null; // the conversation shown
     this.end = null; // the last message shown (null: the newest)
     this.wheel = 0;
+    this.parsed = new Map(); // message id -> parsed Markdown blocks
+    this.hovered = null; // the message row under the pointer, and the one just copied
+    this.copied = null;
     this.viewHeight = null; // the messages area's height, and its rows': the
     this.rowsHeight = null; // top is reached when the rows fit (thread.js)
     this.atTop = false;
@@ -52,7 +57,8 @@ export default class Chat extends View {
     this.input.on("submit", (_e, cx) => this.send(null, cx));
     cx.timer.every(30_000, (cx) => cx.notify()); // "2 minutes ago" moves on
     // The request form (ask.js): null while shut.
-    this.ask = null; // { from: address, target: id, kind }
+    this.ask = null; // { step, from: address, target: id, kind }
+    this.last = null; // the target and kind of the last request sent: the wizard starts on them
     this.area = TextareaState.new({ placeholder: "", rows: 4 });
     this.area.set_auto_grow(4, 12);
     this.programs = []; // installed agent programs, and hc's templates: whom a new agent can be
@@ -69,21 +75,34 @@ export default class Chat extends View {
     });
   }
 
+  // The running agents as the sidebar names them, with the space each is in.
+  facts() {
+    const live = agents();
+    const labels = agentNames(live, spaces().flatMap((sp) => sp.tabs ?? []));
+    return live.map((a) => ({
+      address: a.address, space: a.space, label: labels.get(a.address) || a.title || a.address,
+      status: a.status, focused: a.focused, who: { program: a.program, label: labels.get(a.address) || a.title, key: a.address },
+    }));
+  }
+
   // Whom the asking agent can ask: a new agent of an installed program, an hc
   // template, or an agent that is running.
   targets() {
     return [
       ...this.programs.map((p) => ({ id: `run:${p.key}`, kind: "run", name: p.name, run: p.run, who: { program: p, label: p.name, key: p.key } })),
       ...this.templates.map((x) => ({ id: `tpl:${x.name}`, kind: "template", name: x.name, where: x.description ?? null })),
-      ...agents().map((a) => ({ id: `agent:${a.address}`, kind: "agent", name: a.title || a.tab_name || a.address, address: a.address, space: a.space, where: `${a.space_name} · ${a.program?.name ?? ""}`, who: { program: a.program, label: a.title, key: a.address } })),
+      ...this.facts().map((a) => ({ id: `agent:${a.address}`, kind: "agent", name: a.label, ...a })),
     ];
   }
 
+  // Opens the wizard on step 1 with what was chosen last time already in place.
   openAsk(from, cx) {
     const live = agents();
     const here = focused()?.terminal;
     const first = live.find((a) => a.address === from) ?? live.find((a) => a.address === here) ?? live[0] ?? null;
-    this.ask = { from: first?.address ?? null, target: this.ask?.target ?? this.targets()[0]?.id ?? null, kind: this.ask?.kind ?? "ask" };
+    const targets = this.targets();
+    const target = targets.find((x) => x.id === this.last?.target) ?? targets[0];
+    this.ask = { step: 1, from: first?.address ?? null, target: target?.id ?? null, kind: this.last?.kind ?? "ask" };
     this.error = null;
     cx.notify();
   }
@@ -109,6 +128,7 @@ export default class Chat extends View {
           const links = (shared(LINKS) ?? []).filter((l) => l.child !== target.address);
           setShared(LINKS, [...links, { parent: from.address, child: target.address }].slice(-50));
         }
+        this.last = { target: target.id, kind: kind.id };
         this.area.set_value("");
         this.ask = null;
         this.notice = tr("Sent. The conversation shows up here once the agent starts or reaches the other one.");
@@ -120,10 +140,26 @@ export default class Chat extends View {
   }
 
   form() {
+    const sp = spaces();
     return {
       ...this.ask, error: this.error, area: this.area, targets: this.targets(), space: focused()?.space ?? null,
-      senders: agents().map((a) => ({ address: a.address, space: a.space, label: a.title || a.tab_name || a.address, where: `${a.space_name} · ${a.program?.name ?? ""}`, who: { program: a.program, label: a.title, key: a.address } })),
+      senders: this.facts(),
+      // The spaces in the sidebar's order, for grouping the agents under them.
+      spaces: sp.map((x) => ({ id: x.id, name: x.name, machine: x.machine ?? null })),
       pick: (field, value, cx) => { this.ask = { ...this.ask, [field]: value }; this.error = null; cx.notify(); },
+      // Chooses in a step; going on is the "Next" button's or the step numbers' job.
+      choose: (field, value, cx) => { this.ask = { ...this.ask, [field]: value }; this.error = null; cx.notify(); },
+      go: (step, cx) => { this.ask = { ...this.ask, step }; this.error = null; cx.notify(); },
+      next: (cx) => { this.ask = { ...this.ask, step: Math.min(4, (this.ask.step ?? 1) + 1) }; cx.notify(); },
+      // Back a step; from the first, out of the wizard.
+      back: (cx) => {
+        if ((this.ask.step ?? 1) > 1) this.ask = { ...this.ask, step: this.ask.step - 1 };
+        else { this.ask = null; }
+        this.error = null;
+        cx.notify();
+      },
+      // A space's agents folded or unfolded in a list (`key`: which list and space).
+      toggle: (key, open, cx) => { this.ask = { ...this.ask, open: { ...(this.ask.open ?? {}), [key]: !open } }; cx.notify(); },
       send: (cx) => this.sendAsk(cx),
       close: (cx) => { this.ask = null; this.error = null; cx.notify(); },
     };
@@ -245,6 +281,28 @@ export default class Chat extends View {
       send: (a, cx) => this.send(a, cx),
       ask: (a, cx) => this.openAsk(a?.address ?? null, cx),
       aim: (a) => { this.target = a; }, // who Enter sends to: the one the box shows
+      hovered: this.hovered, copied: this.copied,
+      hover: (id, on, cx) => {
+        if (on && this.hovered !== id) { this.hovered = id; cx.notify(); }
+        else if (!on && this.hovered === id) { this.hovered = null; cx.notify(); }
+      },
+      // Copies a message's text to the system clipboard.
+      copy: (item, cx) => {
+        const script = 'printf %s "$1" | { pbcopy || wl-copy || xclip -selection clipboard || clip; } 2>/dev/null';
+        exec("/bin/sh", ["-c", script, "sh", item.text ?? ""], { timeout: 5000 }).catch(() => null);
+        this.copied = item.id;
+        cx.notify();
+        cx.timer.after(1500, (cx) => { if (this.copied === item.id) { this.copied = null; cx.notify(); } });
+      },
+      // A message's parsed Markdown, kept: parsing every frame would cost more than a frame has.
+      blocks: (item) => {
+        const hit = this.parsed.get(item.id);
+        if (hit) return hit;
+        const list = blocks(item.text ?? "", 120);
+        this.parsed.set(item.id, list);
+        if (this.parsed.size > 400) this.parsed.delete(this.parsed.keys().next().value);
+        return list;
+      },
       rowsHeight: this.rowsHeight, rowsFor: this.rowsFor, viewHeight: this.viewHeight,
       note: ({ atTop }) => { this.atTop = atTop; },
       // `rows`: which rows a rows height is of (thread.js trusts only its own).

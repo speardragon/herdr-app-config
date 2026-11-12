@@ -35,6 +35,14 @@ for src in "$here"/mods/*/; do
   echo "mod      $name"
 done
 
+# Where the Mods panel (ray-mods) gets updates from: given once, then it is
+# this computer's own record (which commit is installed here).
+if [ -f "$here/seed/ray-mods/registry.json" ] && [ ! -f "$dest/ray-mods/registry.json" ]; then
+  mkdir -p "$dest/ray-mods"
+  cp "$here/seed/ray-mods/registry.json" "$dest/ray-mods/registry.json"
+  echo "seed     ray-mods/registry.json (update sources)"
+fi
+
 # ntfy-notify needs a topic of its own: whoever knows it can read the notices.
 cfg="$dest/mods/ntfy-notify/config.js"
 if [ ! -f "$cfg" ]; then

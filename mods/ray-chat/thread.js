@@ -5,8 +5,9 @@
 // message is the last one shown (`view.end`; null: the newest, and stay there).
 
 import { div } from "gpui-kit";
-import { v_flex, h_flex, Input, TextView } from "gpui-base";
-import { avatar, clock, day, eventText, nameOf, stateDot } from "./parts.js";
+import { v_flex, h_flex, Input } from "gpui-base";
+import { avatar, clock, day, eventText, inkOn, nameColor, nameOf, stateDot } from "./parts.js";
+import { markdownEl } from "./markdown.js";
 import { continues, senderOf } from "./model.js";
 import { tr } from "./i18n/i18n.js";
 
@@ -31,15 +32,20 @@ function eventLine(t, item, log) {
     .child(div().flex_none().text_size(11).child(clock(item.ts)));
 }
 
-// A message's text. Markdown is laid out a moment after it is first drawn (its
-// height settles late, which makes the rows jump), so only a text that has
-// Markdown in it goes through that; a plain one is drawn line by line at once.
-const MARKDOWN = /(\*\*|__|`|^\s*[-*+] |^\s*\d+\. |^#{1,6} |^>|\]\(|^\|)/m;
-function body(t, item) {
-  const text = item.text ?? "";
-  const base = div().text_size(13.5).text_color(t.foreground);
-  if (MARKDOWN.test(text)) return base.child(TextView.markdown(`msg-${item.id}`, text).selectable(true));
-  return base.children(text.split("\n").map((line) => div().whitespace_normal().min_h(8).child(line)));
+// A message's text, as a chat app draws it (markdown.js); `view.blocks` parses it once.
+function body(t, item, view) {
+  return div().text_color(t.foreground).child(markdownEl(t, view.blocks(item), `md-${item.id}`));
+}
+
+// Slack's copy button: on the row under the pointer, top right. The text drawn here
+// can't be selected, so this takes it whole.
+function copyChip(t, item, view) {
+  const done = view.copied === item.id;
+  return div().id(`copy-${item.id}`).absolute().top(2).right(10).h(22).px(8).flex().items_center().rounded(6).bg(t.raised).border_1().border_color(t.border)
+    .text_size(11.5).text_color(done ? t.done : t.muted).cursor_pointer()
+    .hover((s) => s.text_color(t.foreground))
+    .on_click((_e, cx) => view.copy(item, cx))
+    .child(done ? tr("Copied") : tr("Copy"));
 }
 
 function message(t, item, before, log, view) {
@@ -48,17 +54,19 @@ function message(t, item, before, log, view) {
   const joined = continues(item, before);
   const go = who.address ? (_e, cx) => view.goTo(who, cx) : null;
   // (an element needs an id for its hover to show)
-  return h_flex().id(`row-${item.id}`).flex_none().px(12).pt(joined ? 2 : 6).pb(3).gap(9).items_start()
+  return h_flex().id(`row-${item.id}`).relative().flex_none().px(12).pt(joined ? 2 : 6).pb(3).gap(9).items_start()
     .hover((s) => s.bg(t.hover))
+    .on_hover((on, cx) => view.hover(item.id, on, cx))
+    .when(view.hovered === item.id, (el) => el.child(copyChip(t, item, view)))
     .child(joined ? div().w(30).flex_none() : div().id(`av-${item.id}`).flex_none().when(Boolean(go), (el) => el.cursor_pointer().on_click(go)).child(avatar(t, who, 30)))
     .child(v_flex().flex_1().min_w(0)
       .when(!joined, (el) => el.child(h_flex().gap(6).items_center()
-        .child(div().id(`nm-${item.id}`).flex_shrink(1).min_w(0).truncate().text_size(13.5).font_bold().text_color(t.foreground)
-          .when(Boolean(go), (x) => x.cursor_pointer().hover((s) => s.text_color(t.accent)).on_click(go)).child(nameOf(who)))
+        .child(div().id(`nm-${item.id}`).flex_shrink(1).min_w(0).truncate().text_size(13.5).font_bold().text_color(nameColor(who, t.foreground))
+          .when(Boolean(go), (x) => x.cursor_pointer().hover((s) => s.opacity(0.75)).on_click(go)).child(nameOf(who)))
         .when(Boolean(to), (x) => x.child(div().flex_none().text_size(12).text_color(t.dim).child(`→ ${to?.label ?? ""}`)))
         .when(Boolean(item.task), (x) => x.child(div().flex_none().px(5).h(16).flex().items_center().rounded(4).bg(`${t.accent}26`).text_size(10.5).font_medium().text_color(t.accent).child(tr("Task"))))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(clock(item.ts)))))
-      .child(body(t, item)));
+      .child(body(t, item, view)));
 }
 
 function header(t, c, view) {
@@ -98,12 +106,12 @@ function composer(t, c, view) {
         .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tr("Have an agent ask another")).on_click((_e, cx) => view.ask(to, cx)).child(`+ ${tr("Ask")}`)))
     .child(h_flex().gap(6).items_center()
       .child(div().flex_1().min_w(0).child(Input.new(view.input).h(34).px(10).items_center().rounded(8).border_1().border_color(t.input).bg(t.background).text_size(13.5)))
-      .child(div().id("chat-send").flex_none().px(11).h(34).flex().items_center().rounded(8).bg(t.accent).text_size(13).font_medium().text_color("#ffffff").cursor_pointer()
+      .child(div().id("chat-send").flex_none().px(11).h(34).flex().items_center().rounded(8).bg(t.accent).text_size(13).font_medium().text_color(inkOn(t.accent)).cursor_pointer()
         .hover((s) => s.opacity(0.85)).on_click((_e, cx) => view.send(to, cx)).child(tr("Send"))))
     .when(Boolean(view.error), (el) => el.child(div().whitespace_normal().text_size(12).text_color(t.blocked).child(view.error)));
 }
 
-// `view`: { end, input, to, error, back, rowsHeight, rowsFor, viewHeight, status(agent), choose, goTo, pickTo, aim(agent), ask(agent, cx),
+// `view`: { end, input, to, error, back, rowsHeight, rowsFor, viewHeight, blocks(item), hovered, copied, hover(id, on, cx), copy(item, cx), status(agent), choose, goTo, pickTo, aim(agent), ask(agent, cx),
 //   note({atTop}), measure(name, px, cx), send, scroll(delta, count, cx) }
 export function thread(t, c, log, view) {
   const count = c.items.length;

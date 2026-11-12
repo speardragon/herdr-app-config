@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar, TextView, h_resizable, resizable_panel } from "gpui-base";
-import { alpha, button, chip, empty, icon, programIcon, scrollArea, sectionTitle, segmented } from "./kit.js";
+import { alpha, button, chip, empty, icon, pill, programIcon, scrollArea, sectionTitle, segmented } from "./kit.js";
 import { anatomy, domainOf } from "../lib/links.js";
 import { relTime, when } from "../lib/format.js";
 
@@ -25,12 +25,12 @@ function hostTile(url, t, size = 28) {
 function linkRow(item, selected, t) {
   const { link, agent } = item;
   const badgeColor = link.badge ? BADGE_COLOR(t)[link.badge.kind] ?? t.muted : null;
-  return h_flex().id(item.key ?? `link-${link.url}`).w_full().h(ROW_H).flex_none().gap(10).items_center().px(10).rounded(8)
+  return h_flex().id(item.key ?? `link-${link.url}`).w_full().h(ROW_H).flex_none().gap(10).items_center().px(16)
     .when(selected, (e) => e.bg(t.selected))
     .hover((s) => s.bg(selected ? t.selected : t.hover))
     .child(div().relative().flex_none().child(hostTile(link.url, t))
       // Whose link it is, at a glance: yours (a speech mark) or the agent's.
-      .child(div().absolute().right(-4).bottom(-4).size(14).rounded(7).bg(mine(link) ? t.accent : t.raised).border(1).border_color(t.background).flex().items_center().justify_center()
+      .child(div().absolute().right(-4).bottom(-4).size(14).rounded(7).bg(mine(link) ? MINE(t) : t.raised).border(1).border_color(t.background).flex().items_center().justify_center()
         .child(icon(mine(link) ? "message" : "bot", 8, mine(link) ? t.accent_foreground ?? t.background : t.dim))))
     .child(v_flex().flex_1().min_w(0).gap(2)
       .child(h_flex().gap(6).items_center().min_w(0)
@@ -43,6 +43,8 @@ function linkRow(item, selected, t) {
 }
 
 const mine = (link) => link.from === "user";
+// Your links are yellow (the theme's amber), so they stand apart from the agent's.
+const MINE = (t) => t.working;
 
 function decodeSafe(s) {
   try {
@@ -85,13 +87,13 @@ function detail(item, ctx, t) {
       .child(button("link-open", "열기", (_e, cx) => (link.local ? ctx.openFile(link.url, cx) : cx.open_url(link.url)), t, { iconName: "external", primary: true })))
     .child(h_flex().gap(6).flex_wrap()
       .child(chip(agent.title, t))
-      .child(mine(link) ? chip("내가 보낸 링크", t, t.accent) : chip("에이전트 답변", t))
+      .child(mine(link) ? pill("내가 보낸 링크", MINE(t), t) : chip("에이전트 답변", t))
       .child(chip(`${mine(link) ? `프롬프트 #${link.prompt}` : `답변 #${link.reply}`} · ${when(link.ts)}`, t))
       .when(Boolean(link.label), (e) => e.child(chip(`글자: ${link.label}`, t))))
     .child(v_flex().w_full()
       .child(sectionTitle("나온 문장", t))
       .child(h_flex().w_full().gap(10).items_start()
-        .child(div().w(3).min_h(20).flex_none().rounded(2).bg(alpha(t.accent, 0.6)).self_stretch())
+        .child(div().w(3).min_h(20).flex_none().rounded(2).bg(alpha(mine(link) ? MINE(t) : t.accent, 0.6)).self_stretch())
         .child(div().flex_1().min_w(0).text_size(13).text_color(t.foreground).child(link.context || "—"))))
     .when(!link.local, (e) => e.child(v_flex().w_full().child(sectionTitle("주소 구조", t)).child(anatomyView(link.url, t))))
     .when(Boolean(excerpt.trim()), (e) => e.child(v_flex().w_full()
@@ -120,10 +122,10 @@ function domainChips(items, active, ctx, t) {
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   const pick = (id, cx) => ctx.setUi("links:domain", id === active ? null : id, cx);
   return h_flex().flex_none().px(12).pb(10).gap(6).flex_wrap()
-    .children(top.map(([d, n]) => h_flex().id(`dom-${d}`).h(24).px(8).gap(6).items_center().rounded(12).cursor_pointer()
+    .children(top.map(([d, n]) => h_flex().id(`dom-${d}`).h(24).px(8).gap(6).items_center().rounded(12).cursor_pointer().max_w_full().min_w(0)
       .bg(d === active ? alpha(t.accent, 0.16) : t.raised).text_size(11.5).text_color(d === active ? t.foreground : t.muted)
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => pick(d, cx))
-      .child(d).child(div().text_size(10.5).text_color(t.dim).child(String(n)))));
+      .child(div().min_w(0).truncate().child(d)).child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(n)))));
 }
 
 export function linksLens(ctx, t) {
@@ -134,12 +136,12 @@ export function linksLens(ctx, t) {
   const domain = ctx.ui("links:domain", null);
   const items = domain ? sourced.filter((it) => domainKey(it.link) === domain) : sourced;
   const userCount = all.filter((it) => mine(it.link)).length;
-  const sources = [{ id: "all", label: `전체 ${all.length}` }, { id: "user", label: `내가 보낸 ${userCount}`, icon: "message" }, { id: "agent", label: `에이전트 답변 ${all.length - userCount}`, icon: "bot" }];
+  const sources = [{ id: "all", label: `전체 ${all.length}` }, { id: "user", label: `내가 보낸 ${userCount}`, icon: "message", color: "mine" }, { id: "agent", label: `에이전트 답변 ${all.length - userCount}`, icon: "bot" }];
   const selected = items.find((it) => it.key === ctx.sel.link) ?? items[0];
   const list = v_flex().size_full().min_h(0)
     .child(h_flex().flex_none().px(12).pt(10).pb(8).child(segmented("links-from", sources, from, (id, cx) => ctx.setUi("links:from", id, cx), t)))
     .child(domainChips(sourced, domain, ctx, t))
-    .child(items.length ? div().flex_1().min_h(0).relative().px(6)
+    .child(items.length ? div().flex_1().min_h(0).relative()
       .child(v_virtual_list("link-list", items.length, ROW_H, (i) => items[i].key, (range) =>
         items.slice(range.start, range.end).map((it) => linkRow(it, it.key === selected?.key, t)))
         .on_item_click((key, cx) => {

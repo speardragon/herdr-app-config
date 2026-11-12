@@ -12,6 +12,18 @@ function find(node, id) {
   return null;
 }
 
+const channel = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luminance = (hex) => 0.2126 * channel(parseInt(hex.slice(1, 3), 16)) + 0.7152 * channel(parseInt(hex.slice(3, 5), 16)) + 0.0722 * channel(parseInt(hex.slice(5, 7), 16));
+const DARK_INK = "#111418";
+
+// The text color on a colored square: white or near-black, whichever reads better
+// (white on a light color such as yellow or cyan is hard to read).
+function inkOn(fill) {
+  if (!/^#[0-9a-f]{6}/i.test(fill ?? "")) return "#ffffff";
+  const l = luminance(fill);
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0566 ? "#ffffff" : DARK_INK;
+}
+
 // ray-theme's own side panels: a button shows for each one the layout has
 // (a "panel-body" child with that id), so removing a block removes its button.
 // `needs`: a shared flag its mod sets false when it can't work here (no jk).
@@ -22,6 +34,7 @@ const RAY_PANELS = [
   { id: "sessions", label: "Sessions", icon: "mods/ray-sessions/history.svg" },
   { id: "notes", label: "Notes", icon: "mods/ray-notes/note.svg" },
   { id: "chat", label: "Chat", icon: "mods/ray-chat/chat.svg", count: "ray.chat.unread" },
+  { id: "mods", label: "Mods", icon: "mods/ray-mods/mods.svg", count: "ray.mods.updates" },
 ];
 
 export default class Tabs extends View {
@@ -90,7 +103,7 @@ export default class Tabs extends View {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    const ray = RAY_PANELS.filter((p) => find(body, p.id) && (!p.needs || shared(p.needs) !== false));
+    const ray = RAY_PANELS.filter((p) => find(body, p.id) && !find(body, p.id).hidden && (!p.needs || shared(p.needs) !== false));
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), ...ray.map((p) => p.id)];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon, count = 0) => {
@@ -103,7 +116,7 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label)
         .when(count > 0, (el) => el.child(div().flex_none().px(5).h(16).min_w(16).flex().items_center().justify_center().rounded(8).bg(t.blocked)
-          .text_size(11).font_bold().text_color("#ffffff").child(count > 99 ? "99+" : String(count))));
+          .text_size(11).font_bold().text_color(inkOn(t.blocked)).child(count > 99 ? "99+" : String(count))));
     };
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })

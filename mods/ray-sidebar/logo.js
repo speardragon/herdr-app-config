@@ -16,6 +16,18 @@ const FOLDER = "ray-sidebar/logos";
 const IMAGES = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?|heic|icns|ico)$/i;
 const AS_IS = /\.(svg|gif)$/i; // not resized: a vector, or maybe animated
 const SIDE = 128; // px, the longer side of a stored logo
+const channel = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luminance = (hex) => 0.2126 * channel(parseInt(hex.slice(1, 3), 16)) + 0.7152 * channel(parseInt(hex.slice(3, 5), 16)) + 0.0722 * channel(parseInt(hex.slice(5, 7), 16));
+const DARK_INK = "#111418";
+
+// The text color on a colored square: white or near-black, whichever reads better
+// (white on a light color such as yellow or cyan is hard to read).
+function inkOn(fill) {
+  if (!/^#[0-9a-f]{6}/i.test(fill ?? "")) return "#ffffff";
+  const l = luminance(fill);
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0566 ? "#ffffff" : DARK_INK;
+}
+
 
 export const logoOf = (id) => (shared(KEY) ?? {})[id] ?? null;
 
@@ -90,5 +102,5 @@ export function avatar(w, size, fill) {
   const box = h_flex().size(size).flex_none().rounded(radius).items_center().justify_center();
   const glyph = logo?.text ?? logo?.emoji;
   if (glyph && isEmoji(glyph)) return box.text_size(Math.round(size * 0.83)).child(div().child(glyph));
-  return box.bg(fill).text_size(Math.round(size * 0.67)).font_bold().text_color("#ffffff").child(glyph ? glyph.toUpperCase() : [...w.name][0]?.toUpperCase() ?? "?");
+  return box.bg(fill).text_size(Math.round(size * 0.67)).font_bold().text_color(inkOn(fill)).child(glyph ? glyph.toUpperCase() : [...w.name][0]?.toUpperCase() ?? "?");
 }

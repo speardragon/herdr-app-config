@@ -7,3 +7,5 @@ jsconfig.json
 __pycache__/
 .DS_Store
 *.bak*
+# Hidden folders a mod keeps for itself (caches, its own state)
+mods/*/.*

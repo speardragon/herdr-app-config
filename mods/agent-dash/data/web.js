@@ -2,7 +2,7 @@
 // lens and call. The server runs as a herdr-core terminal (`agent-dash-web`), so `hc ls` shows it
 // and `hc kill agent-dash-web` stops it; it also exits by itself after 30 idle minutes.
 
-import { exec, appHome, readTextFile } from "herdr";
+import { exec, appHome, readTextFile, writeTextFile } from "herdr";
 
 const stateDir = () => `${appHome()}/mods/agent-dash/.web`;
 const WEB_LENS = { overview: "overview", calls: "tools", links: "links", prompts: "prompts", changes: "diffs", subs: "subs" };
@@ -17,13 +17,24 @@ async function serverInfo() {
   }
 }
 
-async function healthy(info) {
+// The server file's modified time (seconds): a server started from an older copy is restarted.
+async function currentRev() {
+  try {
+    const out = await exec("stat", ["-f", "%m", `${appHome()}/mods/agent-dash/bin/server.py`]);
+    const rev = parseInt(String(out.stdout ?? "").trim(), 10);
+    return Number.isFinite(rev) ? rev : null;
+  } catch {
+    return null;
+  }
+}
+
+async function healthy(info, rev = null) {
   if (!info) return false;
   try {
     const response = await fetch(`http://127.0.0.1:${info.port}/health`);
     if (!response.ok) return false;
     const body = await response.json();
-    return body?.app === "agent-dash";
+    return body?.app === "agent-dash" && (rev === null || body.rev === rev);
   } catch {
     return false;
   }
@@ -38,10 +49,28 @@ async function startServer() {
   await exec("sh", ["-c", 'cd "$1" && nohup python3 server.py >/dev/null 2>&1 &', "sh", bin]);
 }
 
+/** What the web page needs to draw spaces as the app does: id, name, logo and color of each.
+ *  The logos live in the app's shared state, which only the mod can read. */
+export async function writeSpaces(list) {
+  try {
+    const path = `${stateDir()}/spaces.json`;
+    const current = await readTextFile(path).catch(() => null);
+    await writeTextFile(path, JSON.stringify(list), current ?? null);
+  } catch {
+    // the page then draws letters on neutral tiles
+  }
+}
+
 /** The page's address for {scope, lens, call}, starting the server first when it isn't up. */
 export async function webAddress(target) {
   let info = await serverInfo();
-  if (!(await healthy(info))) {
+  const rev = await currentRev();
+  if (!(await healthy(info, rev))) {
+    // An older copy may still hold the port or the name: stop it before starting the new one.
+    if (await healthy(info)) {
+      await exec("hc", ["kill", "agent-dash-web"]).catch(() => null);
+      await exec("sleep", ["0.5"]);
+    }
     await startServer();
     for (let i = 0; i < START_TRIES; i++) {
       await exec("sleep", ["0.25"]);

@@ -1,16 +1,23 @@
 {
-  "zoom": 1,
+  "zoom": 1.0,
   "sounds": {
     "enabled": true
   },
+  "font_ligatures": false,
   "ui_font": "Geist",
-  "minimum_contrast": 1,
+  "telemetry": false,
+  "minimum_contrast": 4.5,
   "appearance": "dark",
   "colors": {
-    "dim": "#dde1e7",
+    "blocked": "#e6868e",
+    "border": "#ffffff24",
+    "dim": "#9fa7b6",
     "done": "#98c379",
     "foreground": "#ffffff",
-    "muted": "#eef0f3"
-  },
-  "telemetry": false
+    "hover": "#ffffff14",
+    "idle": "#87898c",
+    "input": "#ffffff55",
+    "muted": "#d4d7de",
+    "selected": "#ffffff26"
+  }
 }

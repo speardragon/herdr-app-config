@@ -27,7 +27,8 @@ function avatar(t, w) {
   const box = h_flex().size(18).flex_none().rounded(5).items_center().justify_center();
   const glyph = logo?.text ?? logo?.emoji;
   if (glyph && EMOJI.test(glyph)) return box.text_size(15).child(div().child(glyph));
-  return box.bg(spaceColor(t, w)).text_size(10.5).font_bold().text_color("#ffffff").child(glyph ? glyph.toUpperCase() : [...w.name][0]?.toUpperCase() ?? "?");
+  const fill = spaceColor(t, w);
+  return box.bg(fill).text_size(10.5).font_bold().text_color(inkOn(fill)).child(glyph ? glyph.toUpperCase() : [...w.name][0]?.toUpperCase() ?? "?");
 }
 
 // An idle tab's name, as the sidebar dims an idle agent's: the text color a
@@ -47,6 +48,18 @@ function agentIcon(t, program) {
 // the theme color fewest spaces use, once; every mod does the same in the
 // same order, so they agree, and adding or renaming spaces moves nothing.
 const PROJECT_COLORS = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+const channel = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luminance = (hex) => 0.2126 * channel(parseInt(hex.slice(1, 3), 16)) + 0.7152 * channel(parseInt(hex.slice(3, 5), 16)) + 0.0722 * channel(parseInt(hex.slice(5, 7), 16));
+const DARK_INK = "#111418";
+
+// The text color on a colored square: white or near-black, whichever reads better
+// (white on a light color such as yellow or cyan is hard to read).
+function inkOn(fill) {
+  if (!/^#[0-9a-f]{6}/i.test(fill ?? "")) return "#ffffff";
+  const l = luminance(fill);
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0566 ? "#ffffff" : DARK_INK;
+}
+
 function spaceColors() {
   const ids = new Set(spaces().map((p) => p.id));
   const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));

@@ -2,11 +2,11 @@
 // then read what it did through five lenses: overview, tool calls, links, prompts, changes.
 
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex, VirtualListScrollHandle } from "gpui-base";
+import { h_flex, v_flex, h_resizable, resizable_panel, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { agents, terminals, panes, machines, spaces, shared, home, run, notify, setAgentOrder, nextCommand, props, closeOverlay, focused } from "herdr";
 import { SessionStore } from "./data/store.js";
 import * as reader from "./data/reader.js";
-import { webAddress } from "./data/web.js";
+import { webAddress, writeSpaces } from "./data/web.js";
 import { tokens, empty } from "./ui/kit.js";
 import { endedTerminals } from "./data/ended.js";
 import { rail, railRows, spaceOrder } from "./ui/rail.js";
@@ -32,19 +32,27 @@ const decodeValue = (v) => (v === "true" ? true : v === "false" ? false : v != n
 const RAIL_WIDE = 264;
 const RAIL_NARROW = 60;
 
+const CHAT_PAGE = 8; // turns the whole-conversation view opens with (and adds per "더 보기")
+
 export default class AgentDash extends View {
   init(_props, cx) {
     this.store = new SessionStore();
     this.handle = cx.focus_handle();
     this.scroll = VirtualListScrollHandle.new();
+    this.chatScroll = ScrollHandle.new();
+    this.chatJump = null; // the turn the whole-conversation view should bring on screen next
     this.size = { width: 1200, height: 800 };
     this.followed = {};
+    this.callsVisible = { start: 0, end: 0 }; // rows the calls list last drew (set by the list)
     this.cache = {};
     this.ended = {};
     this.endedAt = 0;
     // How the rail groups agents ("status" | "space") and which spaces are folded: kept across opens.
     this.railGroup = this.stored("rail.group", "status") === "space" ? "space" : "status";
     this.foldedSpaces = new Set(this.stored("rail.folded", []));
+    // Follow the terminal that has focus in Herdr (an agent): on by default, a switch in the rail head.
+    this.followFocus = this.stored("rail.followFocus", true) !== false;
+    this.lastFocus = this.state?.scope ?? null;
     this.state = {
       // Opens on the agent it was called from (the terminal that had the keyboard).
       scope: this.callerScope(),
@@ -80,6 +88,24 @@ export default class AgentDash extends View {
     } catch {
       return fallback;
     }
+  }
+
+  setFollowFocus(on, cx) {
+    this.followFocus = on;
+    localStorage.setItem("rail.followFocus", JSON.stringify(on));
+    this.lastFocus = null; // turning it on picks up the agent focused right now
+    this.syncFocus(cx);
+    cx.notify();
+  }
+
+  /** The agent in focus in Herdr changed: show that one, once per change (picking another
+   *  agent here is left alone until Herdr's focus moves again). */
+  syncFocus(cx) {
+    if (!this.followFocus) return;
+    const at = this.callerScope();
+    if (at === "all" || at === this.lastFocus) return;
+    this.lastFocus = at;
+    if (at !== this.state.scope) this.pickScope(at, cx);
   }
 
   setRailGroup(group, cx) {
@@ -167,6 +193,7 @@ export default class AgentDash extends View {
         // Not drawn yet: the next tick tries again.
       }
     }
+    this.syncFocus(cx);
     const now = Date.now();
     this.refreshEnded(now, cx);
     const roster = this.roster();
@@ -284,7 +311,11 @@ export default class AgentDash extends View {
     const target = { scope: this.state.scope, lens: this.state.lens, call };
     cx.spawn(async (cx) => {
       try {
-        cx.open_url(await webAddress(target));
+        const logos = shared("space.logos") ?? {};
+        const colors = shared("space.colors") ?? {};
+        const url = await webAddress(target); // starts the server, which makes its .web folder
+        await writeSpaces(spaces().map((sp) => ({ id: sp.id, name: sp.name, logo: logos[sp.id] ?? null, color: colors[sp.id] ?? null })));
+        cx.open_url(url);
       } catch (error) {
         notify({ title: "웹에서 열지 못했어요", body: String(error?.message ?? error), level: "error" });
       }
@@ -391,6 +422,16 @@ export default class AgentDash extends View {
     return callsLens({
       items, counts, kind: this.state.kind, follow: this.state.follow, compact, detailOpen: this.state.detailOpen,
       selectedKey: picked?.key ?? null, stage, scrollHandle: this.scroll,
+      listWidth: this.state.ui["w:calls"] ?? 420, visible: this.callsVisible,
+      onListWidth: (w, cx) => {
+        if (Math.abs((this.state.ui["w:calls"] ?? 420) - w) > 6) this.setUi("w:calls", w, cx);
+      },
+      // The pinned prompt follows the list: the list paints after this view does, so look again once
+      // it has settled.
+      onScrolled: (cx) => {
+        cx.notify();
+        cx.timer.after(90, (later) => later.notify());
+      },
       rel: (p) => relPath(p, scopeCwd, home()),
       empty: scopeSession && !scopeSession.loaded ? { title: "기록을 읽는 중이에요", body: null } : null,
       onPick: (key, cx) => this.pickCall(key, cx),
@@ -419,11 +460,43 @@ export default class AgentDash extends View {
       ui: (key, fallback) => this.ui(key, fallback),
       setUi: (key, value, cx) => this.setUi(key, value, cx),
       stageCtx: (address, s, agent, call) => this.stageCtx(address, s, agent, call, cx),
+      chatScroll: this.chatScroll,
+      takeChatJump: () => {
+        const turn = this.chatJump;
+        this.chatJump = null;
+        return turn;
+      },
+      // The whole conversation with one agent, opened around turn `n` (a window of turns: the
+      // app draws every row, so the rest is a button away).
+      openChat: (address, n, cx) => {
+        const total = this.store.get(address)?.prompts.length ?? 0;
+        if (!total) return;
+        const from = Math.max(1, Math.min(n - 1, total - CHAT_PAGE + 1));
+        const to = from + CHAT_PAGE - 1 >= total ? null : from + CHAT_PAGE - 1;
+        this.chatJump = n;
+        this.update({ ui: { ...this.state.ui, chat: { address, from, to }, "chat:dir": null } }, cx);
+      },
+      // To the first or the last thing said: the window moves there, then the view scrolls to it.
+      jumpChat: (where, cx) => {
+        const chat = this.state.ui.chat;
+        const total = chat ? this.store.get(chat.address)?.prompts.length ?? 0 : 0;
+        if (!total) return;
+        const next = where === "first" ? { ...chat, from: 1, to: CHAT_PAGE >= total ? null : CHAT_PAGE } : { ...chat, from: Math.max(1, total - CHAT_PAGE + 1), to: null };
+        this.chatJump = where;
+        this.update({ ui: { ...this.state.ui, chat: next, "chat:dir": null } }, cx);
+      },
+      // Which way the conversation was last scrolled ("up" toward the start): it decides which jump buttons show.
+      onChatWheel: (dir, cx) => {
+        if (this.state.ui["chat:dir"] !== dir) this.setUi("chat:dir", dir, cx);
+      },
       pickScope: (address, cx, lens) => this.pickScope(address, cx, lens),
       pickLens: (lens, cx) => this.pickLens(lens, cx),
       openCall: (address, callId, cx) => {
-        this.update({ scope: address, lens: "calls", follow: false, detailOpen: true }, cx);
-        this.setSel({ call: `call:${address}:${callId}` }, cx, address);
+        // Show every kind, so the call is in the list, and bring it on screen.
+        const key = `call:${address}:${callId}`;
+        this.update({ scope: address, lens: "calls", follow: false, detailOpen: true, kind: "all" }, cx);
+        this.setSel({ call: key }, cx, address);
+        this.scrollTo = key;
       },
       openFile: (path, cx) => this.openFile(path, cx),
     };
@@ -486,6 +559,21 @@ export default class AgentDash extends View {
     const width = this.size.width;
     const compactRail = width < 980;
     const compact = width < 860;
+    const railEl = rail({ group: this.railGroup, onGroup: (g, cx) => this.setRailGroup(g, cx), followFocus: this.followFocus, onFollowFocus: (on, cx) => this.setFollowFocus(on, cx), spaces: spaces(), colors: shared("space.colors") ?? {}, logos: shared("space.logos") ?? {},
+      folded: (id) => this.foldedSpaces.has(id), onFold: (id, cx) => this.toggleSpace(id, cx), roster, terms: this.terms, scope: this.state.scope, compact: compactRail, width: compactRail ? RAIL_NARROW : null, machines: machines(), onPick: (a, cx) => this.pickScope(a, cx) }, t);
+    const content = this.state.scope === "all"
+      // 전체 현황 starts empty: only its name, until what it should show is decided.
+      ? v_flex().flex_1().min_w(0).h_full().items_center().justify_center().child(div().text_size(22).font_semibold().text_color(t.muted).child("전체 현황"))
+      : v_flex().flex_1().min_w(0).size_full()
+        .child(this.head(byAddr, list, t, compact))
+        .child(lensTabs(this.state.lens, this.counts(byAddr), (lens, cx) => this.pickLens(lens, cx), t, compact))
+        .child(v_flex().flex_1().min_h(0).child(list.length ? this.lensBody(byAddr, t, compact, cx) : empty("에이전트가 없어요", "herdr에서 Claude Code나 Codex를 실행하면 여기 나타나요.", t, "bot")));
+    // The rail's width can be dragged (its edge); a narrow window keeps the icon-only rail fixed.
+    const split = compactRail
+      ? [railEl, content]
+      : [h_resizable("root-split").size_full()
+        .child(resizable_panel().size(RAIL_WIDE).size_range(200, 440).child(railEl))
+        .child(resizable_panel().child(content))];
     return h_flex().id("root").size_full().bg(t.background).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx))
       .on_mouse_down("left", () => this.handle.focus())
@@ -493,14 +581,6 @@ export default class AgentDash extends View {
         this.size = size;
         cx.notify();
       })
-      .child(rail({ group: this.railGroup, onGroup: (g, cx) => this.setRailGroup(g, cx), spaces: spaces(), colors: shared("space.colors") ?? {}, logos: shared("space.logos") ?? {},
-        folded: (id) => this.foldedSpaces.has(id), onFold: (id, cx) => this.toggleSpace(id, cx), roster, terms: this.terms, scope: this.state.scope, compact: compactRail, width: compactRail ? RAIL_NARROW : RAIL_WIDE, machines: machines(), onPick: (a, cx) => this.pickScope(a, cx) }, t))
-      .child(this.state.scope === "all"
-        // 전체 현황 starts empty: only its name, until what it should show is decided.
-        ? v_flex().flex_1().min_w(0).h_full().items_center().justify_center().child(div().text_size(22).font_semibold().text_color(t.muted).child("전체 현황"))
-        : v_flex().flex_1().min_w(0).h_full()
-        .child(this.head(byAddr, list, t, compact))
-        .child(lensTabs(this.state.lens, this.counts(byAddr), (lens, cx) => this.pickLens(lens, cx), t, compact))
-        .child(v_flex().flex_1().min_h(0).child(list.length ? this.lensBody(byAddr, t, compact, cx) : empty("에이전트가 없어요", "herdr에서 Claude Code나 Codex를 실행하면 여기 나타나요.", t, "bot"))));
+      .children(split);
   }
 }

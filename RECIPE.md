@@ -38,7 +38,15 @@ mod가 기대는 것과, 컴퓨터마다 따로 해야 하는 일을 적었어�
 ### ray-chat (대화)
 - 이 패널은 `hc`가 남기는 기록이 없어서, **받는 쪽 에이전트의 세션 기록**에서 `<hc from="…">` 메시지를 읽어요. Claude Code(`~/.claude/sessions`, `~/.claude/projects`)와 Codex(`~/.codex`의 상태 DB, `sqlite3` 필요)만 읽혀요.
 - 메시지는 하단에 숨은 블록(1px, `ray-chat`의 `watch` 모양)이 5초마다 읽어 `~/.config/herdr-app/ray-chat/log.json`에 쌓아요. 이 블록을 레이아웃에서 지우면 패널을 닫아 둔 동안의 메시지를 놓쳐요.
-- "물어보기"는 `knownAgents()`로 설치된 에이전트 프로그램을, `hc templates`로 역할 템플릿을 목록에 보여요.
+- "물어보기"는 4단계 빌더(시킬 에이전트 → 대상 → 요청 종류 → 작성)예요. 대상 목록은 `knownAgents()`로 설치된 에이전트 프로그램을, `hc templates`로 역할 템플릿을 보여요. 요청 종류(물어보기·리뷰·다른 의견·작업 맡기기)마다 지시문이 달라요(`prompt.js`).
+- 메시지는 `rich.js`(마크다운 해석)와 `markdown.js`(그리기)로 직접 그려서, 글자를 드래그로 선택할 수는 없고 메시지마다 복사 버튼이 있어요.
+
+### ray-mods (Mods 패널)
+- 목록은 `mods/` 폴더, `installed.json`(Herdr 기본 mod), 지금 레이아웃과 `keys.json`에서 쓰는 곳을 읽어 만들어요.
+- **출처와 업데이트**: `~/.config/herdr-app/ray-mods/registry.json`에 mod별 GitHub 저장소(`owner/repo`, `mods/<이름>`)와 설치한 커밋을 기록해요. 업데이트는 `gh`로 그 폴더의 최신 커밋을 받아 교체하고, 기존 폴더는 `.install-spare/old-…`에 두고, `herdr-app check`가 실패하면 되돌려요. `gh`에 저장소를 볼 수 있는 계정이 로그인돼 있어야 해요(저장소 주인 이름과 같은 계정을 먼저 써요).
+- **끄기**: Herdr에 mod를 끄는 스위치가 없어서, 지금 레이아웃에서 그 mod의 블록을 `hidden`으로 숨기고 `keys.json`에서 그 mod의 단축키를 치워 기록해 둬요. 켜면 돌려놔요.
+- **삭제**: 폴더를 `.install-spare/trash-…`로 옮겨요. 레이아웃이 쓰는 mod는 지우지 않아요.
+- `ops.sh`가 파일 작업(목록, 지문, 받기, 설치, 되돌리기, 휴지통)을 맡아요. macOS와 Linux의 `stat` 둘 다 써요.
 
 ### agent-dash
 - `python3`가 있어야 해요. 컴퓨터 안에서 작은 웹 서버를 띄우고, 접속 정보는 `mods/agent-dash/.web/`에 매번 새로 만들어져요(저장소에 없어요).

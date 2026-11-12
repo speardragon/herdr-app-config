@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { avatar, brief, eventText, nameOf, stateDot } from "./parts.js";
+import { avatar, brief, eventText, inkOn, nameOf, stateDot } from "./parts.js";
 import { senderOf } from "./model.js";
 import { tr } from "./i18n/i18n.js";
 
@@ -42,6 +42,6 @@ export function list(t, convs, log, view) {
             .child(div().flex_none().text_size(11.5).text_color(c.unread ? t.foreground : t.dim).child(c.last ? brief(c.last.ts) : "")))
           .child(h_flex().gap(6).items_center()
             .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(c.unread ? t.foreground : t.muted).child(preview(c, log)))
-            .when(c.unread > 0, (el) => el.child(div().flex_none().px(6).h(17).min_w(17).flex().items_center().justify_center().rounded(9).bg(t.blocked).text_size(11).font_bold().text_color("#ffffff").child(String(c.unread))))));
+            .when(c.unread > 0, (el) => el.child(div().flex_none().px(6).h(17).min_w(17).flex().items_center().justify_center().rounded(9).bg(t.blocked).text_size(11).font_bold().text_color(inkOn(t.blocked)).child(String(c.unread))))));
     }));
 }

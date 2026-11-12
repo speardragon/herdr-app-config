@@ -1,13 +1,24 @@
 // Run from this mod's folder: node --test
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkTarget, checkTerminal, restartAgent, MAX_POLLS } from "../restart.js";
-import { argvResumeId, claudeSession, codexConfirm, codexPrepare, exitMessageId, rolloutIds } from "../sessions.js";
+import { readFileSync } from "node:fs";
+import { checkTarget, checkTerminal, planAll, restartAgent, restartAll, MAX_POLLS } from "../restart.js";
+import { antigravitySession, argvResumeId, claudeSession, conversationIds, codexConfirm, codexPrepare, exitMessageId, grokSession, lstartSeconds, rolloutIds } from "../sessions.js";
 
 const CLAUDE_ID = "9555879a-c76f-47c9-b2f1-1b058d2870e6";
 const CODEX_ID = "01a1be1c-1936-78a0-afe1-572570b8abc9";
 const OTHER_ID = "01a1be20-0136-74b1-ad7b-e045d5339d62";
 const PROC_START = "Mon Nov  9 01:39:35 2026";
+const AGY_ID = "79043854-fe5b-4674-a7e6-4df7a30a31ec";
+const AGY_OTHER = "c30bdae9-19a1-481c-9c5a-79889a251d1e";
+const AGY_DIR = "/Users/me/.gemini/antigravity-cli";
+const conversation = (id, suffix = ".db") => `n${AGY_DIR}/conversations/${id}${suffix}`;
+const GROK_ID = "01a1cd40-7914-7562-a16b-9fb87be8aa46";
+const GROK_START = "Thu Nov 12 00:55:15 2026";
+const GROK_FILE = "/Users/me/.grok/active_sessions.json";
+// What Grok keeps while it runs; pid_start is the process start in microseconds.
+const grokEntry = (overrides = {}) => ({ session_id: GROK_ID, pid: 200, pid_start: 1794444915141436, cwd: "/x", ...overrides });
+const grokFiles = (...entries) => ({ [GROK_FILE]: JSON.stringify(entries) });
 
 // What a daemon-mode Codex prints when ctrl+c disconnects it, then the shell prompt.
 function exitScreen(id = CODEX_ID, after = ["❯"]) {
@@ -83,7 +94,7 @@ test("checkTerminal refuses everything else", () => {
   const cases = [
     [terminal({ live: "finished" }), /not running/],
     [terminal({ app: null }), /No agent/],
-    [terminal({ app: "grok" }), /Unsupported agent: grok/],
+    [terminal({ app: "opencode" }), /Unsupported agent: opencode/],
     [terminal({ state: "working" }), /working, not idle/],
     [terminal({ state: "blocked" }), /blocked, not idle/],
     [terminal({ argv: ["claude"] }), /no shell to return to/],
@@ -244,4 +255,148 @@ test("a terminal that ends while stopping gets no resume command", async () => {
   const { calls, ops } = harness({ terminals: [alive, { ...alive, state: "finished" }], files: CLAUDE_FILE });
   await assert.rejects(restartAgent("t1", ops), /terminal ended/);
   assert.deepEqual(sent(calls), []);
+});
+
+test("planAll targets local, live, idle or done Claude and Codex terminals only", () => {
+  const listed = (address, agent, status, state = "live") => ({ address, agent, status, state, where: "ray / work" });
+  const plan = planAll([
+    listed("t1", "claude-code", "idle"),
+    listed("t2", "codex", "done"),
+    listed("t3", "claude-code", "working"),
+    listed("t4", "opencode", "idle"),
+    listed("home/t5", "claude-code", "idle"),
+    listed("t6", "claude-code", "idle", "finished"),
+    listed("t7", null, null),
+  ]);
+  assert.deepEqual(plan.targets, [
+    { address: "t1", label: "Claude", where: "ray / work" },
+    { address: "t2", label: "Codex", where: "ray / work" },
+  ]);
+  assert.equal(plan.skipped, 5);
+  assert.deepEqual(planAll(null), { targets: [], skipped: 0 });
+});
+
+test("restartAll goes on after a failure and reports each terminal", async () => {
+  const alive = terminal();
+  const { calls, ops } = harness({
+    terminals: [alive, atPrompt(alive), terminal({ state: "working" }), alive, atPrompt(alive)],
+    files: CLAUDE_FILE,
+  });
+  const reports = [];
+  const targets = ["t1", "t2", "t3"].map((address) => ({ address, label: "Claude", where: "" }));
+  const results = await restartAll(targets, { ...ops, report: (message) => reports.push(message) });
+  assert.deepEqual(results.map((r) => r.ok), [true, false, true]);
+  assert.match(results[1].error, /Claude is working, not idle/);
+  assert.deepEqual(sent(calls), [
+    ["send", "t1", `claude --resume ${CLAUDE_ID}`],
+    ["send", "t3", `claude --resume ${CLAUDE_ID}`],
+  ]);
+  assert.equal(calls.some(([, address]) => address === "t2"), false);
+  assert.equal(reports[0], "1/3 t1: Stopping Claude…");
+});
+
+test("agent-restart-all holds exact copies of the shared modules", () => {
+  for (const name of ["restart.js", "sessions.js", "agents.js", "ops.js"]) {
+    const here = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+    const there = readFileSync(new URL(`../../agent-restart-all/${name}`, import.meta.url), "utf8");
+    assert.equal(there, here, name);
+  }
+});
+
+test("lstartSeconds reads ps output and refuses anything else", () => {
+  assert.equal(lstartSeconds(`${GROK_START}\n`), 1794444915);
+  assert.equal(lstartSeconds("Mon Nov  9 01:39:35 2026"), Date.UTC(2026, 10, 9, 1, 39, 35) / 1000);
+  assert.equal(lstartSeconds(""), null);
+  assert.equal(lstartSeconds("not a date"), null);
+  assert.equal(lstartSeconds("Thu Foo 12 00:55:15 2026"), null);
+});
+
+test("grokSession reads the entry Grok keeps for its pid", async () => {
+  const other = grokEntry({ pid: 999, session_id: "01a1cd3b-f740-7e51-973d-688f545f226f" });
+  const { ops } = harness({ files: grokFiles(other, grokEntry()), lstart: `${GROK_START}\n` });
+  assert.equal(await grokSession(terminal({ app: "grok" }), ops), GROK_ID);
+});
+
+test("grokSession refuses a missing, ambiguous or stale record", async () => {
+  const term = terminal({ app: "grok" });
+  const cases = [
+    [{}, GROK_START, /did not record a session/],
+    [{ [GROK_FILE]: "{" }, GROK_START, /not valid JSON/],
+    [grokFiles(), GROK_START, /did not record a session/],
+    [grokFiles(grokEntry({ pid: 5 })), GROK_START, /did not record a session/],
+    [{ [GROK_FILE]: "{}" }, GROK_START, /did not record a session/],
+    [grokFiles(grokEntry(), grokEntry({ session_id: "01a1cd3b-f740-7e51-973d-688f545f226f" })), GROK_START, /several sessions/],
+    [grokFiles(grokEntry({ pid_start: undefined })), GROK_START, /does not match/],
+    [grokFiles(grokEntry()), "Thu Nov 12 00:50:15 2026", /earlier process/],
+    [grokFiles(grokEntry()), "", /earlier process/],
+    [grokFiles(grokEntry({ session_id: "x; rm -rf ~" })), GROK_START, /unexpected format/],
+  ];
+  for (const [files, lstart, message] of cases) {
+    const { ops } = harness({ files, lstart: `${lstart}\n` });
+    await assert.rejects(grokSession(term, ops), message);
+  }
+});
+
+test("grokSession allows the one second ps rounds off", async () => {
+  const { ops } = harness({ files: grokFiles(grokEntry()), lstart: "Thu Nov 12 00:55:16 2026\n" });
+  assert.equal(await grokSession(terminal({ app: "grok" }), ops), GROK_ID);
+});
+
+test("restart resumes a Grok session with grok --resume", async () => {
+  const alive = terminal({ app: "grok" });
+  const { calls, ops } = harness({ terminals: [alive, alive, atPrompt(alive)], files: grokFiles(grokEntry()), lstart: `${GROK_START}\n` });
+  const result = await restartAgent("t1", ops);
+  assert.equal(result.command, `grok --resume ${GROK_ID}`);
+  assert.deepEqual(sent(calls), [["send", "t1", `grok --resume ${GROK_ID}`]]);
+  assert.deepEqual(calls.filter(([name]) => name === "keys").map(([, , key]) => key), ["esc", "ctrl+c"]);
+});
+
+test("a Grok record problem sends no key", async () => {
+  const { calls, ops } = harness({ terminals: [terminal({ app: "grok" })], files: grokFiles(), lstart: `${GROK_START}\n` });
+  await assert.rejects(restartAgent("t1", ops), /did not record a session/);
+  assert.deepEqual(calls, []);
+});
+
+test("conversationIds counts each database once and skips other files", () => {
+  const out = [
+    `n${AGY_DIR}/conversation_summaries.db`,
+    `n${AGY_DIR}/brain/${AGY_ID}`,
+    conversation(AGY_ID),
+    conversation(AGY_ID, ".db-wal"),
+    conversation(AGY_ID, ".db-shm"),
+    `n/other/antigravity-cli/conversations/${AGY_OTHER}.db`,
+    `p123`,
+  ].join("\n");
+  assert.deepEqual(conversationIds(out), [AGY_ID, AGY_OTHER]);
+  assert.deepEqual(conversationIds(""), []);
+  assert.deepEqual(conversationIds(undefined), []);
+});
+
+test("antigravitySession reads the one conversation the process holds open", async () => {
+  const { ops } = harness({ lsof: [conversation(AGY_ID), conversation(AGY_ID, ".db-wal")].join("\n") });
+  assert.equal(await antigravitySession(terminal({ app: "antigravity", fg: { pid: 200, argv: ["agy"] } }), ops), AGY_ID);
+});
+
+test("antigravitySession refuses no conversation and several", async () => {
+  const term = terminal({ app: "antigravity" });
+  const none = harness({ lsof: `n${AGY_DIR}/conversation_summaries.db` });
+  await assert.rejects(antigravitySession(term, none.ops), /no conversation yet/);
+  const two = harness({ lsof: [conversation(AGY_ID), conversation(AGY_OTHER)].join("\n") });
+  await assert.rejects(antigravitySession(term, two.ops), /several conversations/);
+});
+
+test("restart resumes an Antigravity conversation with agy --conversation", async () => {
+  const alive = terminal({ app: "antigravity", fg: { pid: 200, argv: ["agy"] } });
+  const { calls, ops } = harness({ terminals: [alive, alive, atPrompt(alive)], lsof: conversation(AGY_ID) });
+  const result = await restartAgent("t1", ops);
+  assert.equal(result.label, "Antigravity");
+  assert.equal(result.command, `agy --conversation=${AGY_ID}`);
+  assert.deepEqual(sent(calls), [["send", "t1", `agy --conversation=${AGY_ID}`]]);
+  assert.deepEqual(calls.filter(([name]) => name === "keys").map(([, , key]) => key), ["esc", "ctrl+c"]);
+});
+
+test("an Antigravity with no conversation sends no key", async () => {
+  const { calls, ops } = harness({ terminals: [terminal({ app: "antigravity" })], lsof: "" });
+  await assert.rejects(restartAgent("t1", ops), /no conversation yet/);
+  assert.deepEqual(calls, []);
 });

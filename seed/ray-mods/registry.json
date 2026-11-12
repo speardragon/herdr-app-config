@@ -1,0 +1,26 @@
+{
+  "sources": {
+    "agent-dash": {
+      "repo": "speardragon/herdr-app-agent-dash",
+      "path": "mods/agent-dash",
+      "commit": null,
+      "fingerprint": null,
+      "at": 0
+    },
+    "agent-restart": {
+      "repo": "speardragon/herdr-app-agent-restart",
+      "path": "mods/agent-restart",
+      "commit": null,
+      "fingerprint": null,
+      "at": 0
+    },
+    "agent-restart-all": {
+      "repo": "speardragon/herdr-app-agent-restart",
+      "path": "mods/agent-restart-all",
+      "commit": null,
+      "fingerprint": null,
+      "at": 0
+    }
+  },
+  "disabled": {}
+}
