@@ -113,7 +113,7 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "files"
+                        "mod": "ray-files"
                       }
                     },
                     {
