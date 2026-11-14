@@ -6,7 +6,7 @@
   "font_ligatures": false,
   "ui_font": "Geist",
   "telemetry": false,
-  "minimum_contrast": 4.5,
+  "minimum_contrast": 1.0,
   "appearance": "dark",
   "colors": {
     "blocked": "#e6868e",
