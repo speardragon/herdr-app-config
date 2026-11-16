@@ -86,7 +86,7 @@
                     "height": 30,
                     "position": "top"
                   },
-                  "background": "background",
+                  "background": "#00000000",
                   "border": {
                     "width": 1,
                     "color": "border"
@@ -254,6 +254,13 @@
     }
   ],
   "background": "canvas",
+  "window_blur": true,
+  "colors": {
+    "background": "#21252b4d",
+    "canvas": "#00000000",
+    "chrome": "#1c212633"
+  },
+  "terminal_opacity": 0.25,
   "terminal_padding": [
     14,
     12
