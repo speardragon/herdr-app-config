@@ -333,7 +333,7 @@ const panel = {
       .child(both
         // Both open: the boundary between them drags.
         ? v_resizable("changes-split").flex_1().min_h(0)
-          .child(resizable_panel().size(Math.min(340, 136 + Math.max(1, this.files.length) * 22)).size_range(110, 2000).child(v_flex().size_full().min_h(0).overflow_hidden().children(changes)))
+          .child(resizable_panel().size(Math.min(360, 160 + Math.max(1, this.files.length) * 22)).size_range(110, 2000).child(v_flex().size_full().min_h(0).overflow_hidden().children(changes)))
           .child(resizable_panel().child(v_flex().size_full().min_h(0).overflow_hidden().children(graph)))
         : v_flex().flex_1().min_h(0).children([...changes, ...graph]));
   },
