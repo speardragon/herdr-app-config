@@ -60,7 +60,24 @@
     "ctrl-6": "space.select:6",
     "ctrl-7": "space.select:7",
     "ctrl-8": "space.select:8",
-    "ctrl-9": "space.select:9"
+    "ctrl-9": "space.select:9",
+    "cmd-alt-f": "tabs-big.files",
+    "cmd-alt-g": "tabs-big.changes",
+    "cmd-alt-b": "tabs-big.builds",
+    "cmd-alt-p": "tabs-big.prs",
+    "cmd-alt-s": "tabs-big.sessions",
+    "cmd-alt-m": "tabs-big.notes",
+    "cmd-alt-c": "tabs-big.chat",
+    "cmd-alt-e": "tabs-big.mods",
+    "cmd-alt-shift-f": "tabs-big.low-files",
+    "cmd-alt-shift-g": "tabs-big.low-changes",
+    "cmd-alt-shift-b": "tabs-big.low-builds",
+    "cmd-alt-shift-p": "tabs-big.low-prs",
+    "cmd-alt-shift-s": "tabs-big.low-sessions",
+    "cmd-alt-shift-m": "tabs-big.low-notes",
+    "cmd-alt-shift-c": "tabs-big.low-chat",
+    "cmd-alt-shift-e": "tabs-big.low-mods",
+    "ctrl-a": "mod.open:tmux-prefix"
   },
   "terminal": {
     "cmd-c": "terminal.copy",
@@ -71,7 +88,8 @@
     "alt-backspace": "send:\u0017",
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
-    "cmd-backspace": "send:\u0015"
+    "cmd-backspace": "send:\u0015",
+    "ctrl-a": "mod.open:tmux-prefix"
   },
   "mod:my-agent-switcher": {
     "ctrl-tab": "my-agent-switcher.next",
@@ -87,5 +105,8 @@
     "cmd-7": "open-with.open7",
     "cmd-8": "open-with.open8",
     "cmd-9": "open-with.open9"
+  },
+  "mod:tmux-prefix": {
+    "ctrl-a": "tmux-prefix.send-prefix"
   }
 }

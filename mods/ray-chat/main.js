@@ -23,6 +23,7 @@ import { askForm } from "./ask.js";
 import { agentNames } from "./names.js";
 import { KINDS, request } from "./prompt.js";
 import { tr } from "./i18n/i18n.js";
+import { ringColor, ringOut, ringProbe } from "./focus-ring.js";
 
 const WATCH_MS = 5000;
 const READ = "ray.chat.read"; // { [conversation]: ms last looked at }
@@ -355,7 +356,7 @@ export default class Chat extends View {
       const key = this.current.key;
       cx.spawn(async () => this.markRead(key));
     }
-    const root = v_flex().id("chat").size_full().min_h(0).bg(t.background).text_color(t.foreground);
+    const root = v_flex().id("chat").size_full().min_h(0).bg(t.background).text_color(t.foreground).border_1().border_color(ringColor(this, "#00000000")).on_mouse_down_out(ringOut(this)).child(ringProbe(this));
     const askButton = this.button(t, "chat-ask", `+ ${tr("Ask")}`, tr("Have an agent ask another"), (_e, cx) => this.openAsk(null, cx));
     if (this.mode === "window") {
       const shown = this.current ?? convs[0] ?? null;

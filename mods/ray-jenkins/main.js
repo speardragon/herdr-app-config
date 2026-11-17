@@ -19,6 +19,7 @@ import { store, freshList, loadGroups, loadBuilds, buildsOf, focusPipeline } fro
 import { buildGrid, human, progress, startedAt } from "./model.js";
 import { tall, wide, spinner } from "./grid.js";
 import { tr } from "./i18n/i18n.js";
+import { ringColor, ringOut, ringProbe } from "./focus-ring.js";
 
 const IDLE_MS = 60_000;     // jk list when nothing runs
 const BUSY_MS = 15_000;     // jk list while something runs
@@ -308,7 +309,7 @@ export default class Jenkins extends View {
       .overflow_hidden()
       .bg(t.background)
       .border_1()
-      .border_color(t.border)
+      .border_color(ringColor(this, t.border)).on_mouse_down_out(ringOut(this)).child(ringProbe(this))
       .text_color(t.foreground)
       .text_size(13.5)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) >= 1) { this.width = size.width; cx.notify(); } })
