@@ -16,7 +16,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, props, notify, openOverlay, closeOverlay, run, focused, layout, shared, setShared } from "herdr";
 import { openJob, logArgv } from "./jobs.js";
 import { store, freshList, loadGroups, loadBuilds, buildsOf, focusPipeline } from "./store.js";
-import { buildGrid, human, progress, startedAt } from "./model.js";
+import { buildGrid, human, progress, seconds, startedAt } from "./model.js";
 import { tall, wide, spinner } from "./grid.js";
 import { tr } from "./i18n/i18n.js";
 import { ringColor, ringOut, ringProbe } from "./focus-ring.js";
@@ -26,6 +26,9 @@ const BUSY_MS = 15_000;     // jk list while something runs
 const TICK_MS = 10_000;     // what's due: the list, running builds
 const WATCH_MS = 1_000;     // redraw when another copy got news
 const BUILDS = 5;
+const CHIP_MAX = 3;         // running builds named in the chip
+const CHIP_WIDEST = 620;
+const CHIP_BLOCK = "jenkins"; // the chip's block in the layout
 const ROW = 30;
 const LIST_WIDTH = 452;
 const LIST_MAX = 480;
@@ -80,7 +83,10 @@ export default class Jenkins extends View {
   watch(cx) {
     if (store.version === this.version) return;
     this.version = store.version;
-    if (this.view === "chip") this.onList();
+    if (this.view === "chip") {
+      this.onList();
+      this.fit();
+    }
     if (this.view === "panel" && store.focus) {
       this.selected = store.focus;
       this.picked = null;
@@ -136,23 +142,59 @@ export default class Jenkins extends View {
     });
   }
 
+  // What the chip says, as [mark, text] pairs: every running build with how
+  // long it has run (up to CHIP_MAX of them, then "+n"), else the failures,
+  // else a quiet "Jenkins". null: nothing to show.
+  chipParts() {
+    const { state } = store.list;
+    if (state === "missing" || state === "loading") return null;
+    if (state === "offline") return [["off", "Jenkins –"]];
+    const rows = this.rows();
+    const running = rows.filter((r) => r.kind === "running");
+    if (running.length) {
+      const since = (Date.now() - store.listAt) / 1000;
+      const parts = running.slice(0, CHIP_MAX).map((r) => {
+        const secs = seconds(r.duration);
+        return ["run", secs === null ? r.name : `${r.name} · ${tr("{n} min", { n: Math.floor((secs + since) / 60) })}`];
+      });
+      if (running.length > CHIP_MAX) parts.push(["more", `+${running.length - CHIP_MAX}`]);
+      return parts;
+    }
+    const failed = rows.filter((r) => r.kind === "failed");
+    return failed.length ? [["failed", tr("{n} failed", { n: failed.length })]] : [["ok", "Jenkins"]];
+  }
+
+  // The chip's block is as wide as what it says (1px with nothing to say), so
+  // the rest of the status bar keeps the room.
+  fit() {
+    const block = find(layout(), CHIP_BLOCK);
+    if (!block) return;
+    const parts = this.chipParts();
+    const wide = (text) => [...text].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 13.5 : 7.6), 0);
+    const px = parts ? Math.min(CHIP_WIDEST, Math.ceil(28 + parts.reduce((n, [mark, text]) => n + (mark === "more" ? 0 : 18) + wide(text), 0) + 14 * (parts.length - 1))) : 1;
+    if (Math.abs((block.size?.px ?? 0) - px) > 2) run("layout.resize", { id: CHIP_BLOCK, px });
+  }
+
   chip(t) {
     const { state, error } = store.list;
-    if (state === "missing" || state === "loading") return div();
+    const parts = this.chipParts();
+    if (!parts) return div();
     const rows = this.rows();
     const running = rows.filter((r) => r.kind === "running");
     const failed = rows.filter((r) => r.kind === "failed");
     const body = state === "offline"
       ? [dot(t.dim), div().text_color(t.dim).child("Jenkins –")]
       : running.length
-        ? [spinner(t, 12), div().truncate().child(running.length === 1 ? running[0].name : tr("{n} building", { n: running.length }))]
+        ? parts.map(([mark, text]) => h_flex().gap(6).items_center().flex_none()
+          .when(mark === "run", (el) => el.child(spinner(t, 12)))
+          .child(div().text_color(mark === "run" ? t.foreground : t.dim).child(text)))
         : failed.length
           ? [dot(t.blocked), div().text_color(t.blocked).child(tr("{n} failed", { n: failed.length }))]
           : [dot(t.done), div().child("Jenkins")];
     return h_flex()
       .id("jenkins")
       .min_w(0)
-      .gap(6)
+      .gap(running.length ? 14 : 6)
       .items_center()
       .cursor_pointer()
       .hover((s) => s.text_color(t.foreground))

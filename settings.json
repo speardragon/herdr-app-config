@@ -6,7 +6,7 @@
   "font_ligatures": false,
   "ui_font": "Geist",
   "telemetry": false,
-  "minimum_contrast": 1.0,
+  "minimum_contrast": 1.6,
   "appearance": "dark",
   "colors": {
     "blocked": "#e6868e",
@@ -18,6 +18,21 @@
     "idle": "#87898c",
     "input": "#ffffff55",
     "muted": "#d4d7de",
-    "selected": "#ffffff26"
+    "selected": "#ffffff26",
+    "ansi1": "#ef6b73",
+    "ansi2": "#98c379",
+    "ansi3": "#e5c07b",
+    "ansi4": "#61afef",
+    "ansi5": "#c678dd",
+    "ansi6": "#56c2d6",
+    "ansi7": "#dcdfe4",
+    "ansi8": "#8b929e",
+    "ansi9": "#ff7b86",
+    "ansi10": "#b5e08f",
+    "ansi11": "#f0d08a",
+    "ansi12": "#7cc2ff",
+    "ansi13": "#d79bf0",
+    "ansi14": "#6fdcec",
+    "ansi15": "#ffffff"
   }
 }

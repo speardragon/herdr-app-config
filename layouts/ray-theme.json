@@ -174,7 +174,6 @@
                 {
                   "id": "panel-low",
                   "type": "stack",
-                  "hidden": true,
                   "children": [
                     {
                       "id": "low-files",
@@ -236,7 +235,8 @@
                       }
                     }
                   ],
-                  "active": "low-files"
+                  "active": "low-files",
+                  "hidden": true
                 }
               ],
               "size": {
@@ -249,6 +249,17 @@
           ],
           "padding": 8,
           "gap": 8
+        },
+        {
+          "id": "prompts",
+          "type": "block",
+          "content": {
+            "mod": "ray-prompts"
+          },
+          "size": {
+            "px": 32
+          },
+          "resizable": false
         },
         {
           "id": "status-bar",
@@ -321,17 +332,16 @@
     }
   ],
   "background": "canvas",
-  "window_blur": true,
   "colors": {
     "background": "#21252b4d",
     "canvas": "#00000000",
     "chrome": "#1c212633"
   },
-  "terminal_opacity": 0.25,
   "terminal_padding": [
     14,
     12
   ],
+  "terminal_opacity": 0.25,
   "divider": {
     "width": 1,
     "color": "border"
@@ -340,5 +350,6 @@
   "traffic_lights": [
     12,
     16
-  ]
+  ],
+  "window_blur": true
 }
