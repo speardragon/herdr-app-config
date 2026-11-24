@@ -20,13 +20,6 @@
       "commit": null,
       "fingerprint": null,
       "at": 0
-    },
-    "revive": {
-      "repo": "dmazlum/herdr-revive",
-      "path": "mods/revive",
-      "commit": null,
-      "fingerprint": null,
-      "at": 0
     }
   },
   "disabled": {}

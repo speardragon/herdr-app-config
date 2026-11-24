@@ -8,7 +8,6 @@ mod가 기대는 것과, 컴퓨터마다 따로 해야 하는 일을 적었어�
 2. **ntfy 알림**: 설치 스크립트가 `mods/ntfy-notify/config.js`에 새 토픽을 만들어요. 휴대폰 ntfy 앱에서 그 토픽을 구독하면 돼요. 토픽을 아는 사람은 누구나 알림을 볼 수 있으니 공유하지 마세요. 알림이 필요 없으면 mod 폴더를 지우세요.
 3. **Jenkins `jk`** (사내 빌드를 볼 때만): `jk`를 설치하고 설정(`~/.config/jk/config.yaml`, 인증 환경변수)을 해 두세요. 아래 "jk" 참고.
 4. **Claude Code 상태줄** (선택): 아래 "사용량" 참고.
-5. **에이전트 복원(revive)**: `node`(20+)가 있어야 해요. 설치 스크립트가 `node ~/.config/herdr-app/mods/revive/revive.mjs install`을 돌려요. 없었다면 node를 깐 뒤 직접 돌리세요. 설치 전부터 떠 있던 Claude 세션은 `revive.mjs adopt`로 한 번 기억시켜요. 아래 "revive" 참고.
 
 ## mod별 요구 사항
 
@@ -54,13 +53,6 @@ mod가 기대는 것과, 컴퓨터마다 따로 해야 하는 일을 적었어�
 
 ### ray-locale (번역)
 - 다른 mod는 폴더 밖 파일을 못 가져와서, 번역 파일을 각 mod의 `i18n/`에 복사해 둬요. 번역을 고치면 `ray-locale/locales/ko.js`를 고치고 `sh mods/ray-locale/sync.sh`를 돌리세요.
-
-### revive (에이전트 복원, 외부 mod)
-- 출처: [dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive) (MIT, `mods/revive/LICENSE`). 직접 고치지 말고 Mods 패널에서 출처로 업데이트해요. 업데이트한 뒤엔 `node ~/.config/herdr-app/mods/revive/revive.mjs install`을 다시 돌려야 훅이 새 버전을 가리켜요.
-- 기록: 에이전트의 `SessionStart` 훅이 세션 ID·폴더를 터미널 라벨(`revive.*`)에 남겨요. `/exit`·Ctrl+C로 직접 끄면 `SessionEnd` 훅이 지워요. 신호로 죽은 것(코어 재시작·재부팅)은 남아요.
-- 복원: `~/.zshrc` 블록이 새 셸의 첫 프롬프트에서 `claude --resume <id>` 등을 실행해요. 자동이 싫으면 셸에 `REVIVE_AUTO=0`, 터미널 하나만 끄려면 `revive.mjs auto <t> off`. 수동은 `⌘⌥R`(`cmd-shift-r`은 agent-restart-all이 써서 바꿨어요).
-- 앱 창만 껐다 켜면 코어가 터미널을 살려 두므로 할 일이 없어요. 코어가 터미널을 잃었을 때만 동작해요.
-- `REVIVE_DEBUG=1`이면 새 셸에서 왜 되살렸는지/안 했는지 말해 줘요. `revive.mjs doctor`로 설치 상태를 봐요.
 
 ## 레이아웃을 고칠 때 주의
 

@@ -19,7 +19,6 @@
     "cmd-p": "mod.open:ray-picker",
     "cmd-r": "mod.open:agent-restart",
     "cmd-shift-r": "mod.open:agent-restart-all",
-    "cmd-alt-r": "mod.open:revive",
     "cmd-shift-a": "mod.open:agent-dash",
     "cmd-shift-p": "app.palette",
     "cmd-,": "app.settings",

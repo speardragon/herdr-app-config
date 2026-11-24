@@ -51,15 +51,6 @@ if [ ! -f "$cfg" ]; then
   echo "ntfy     topic $topic  (subscribe to it in the ntfy app to get the notices)"
 fi
 
-# revive (herdr-revive): the Claude Code/Codex hooks that record sessions and
-# the ~/.zshrc block that resumes them when herdr-core lost the terminal.
-# Running it again only refreshes what is there.
-if command -v node >/dev/null 2>&1; then
-  node "$dest/mods/revive/revive.mjs" install && echo "revive   hooks and shell block installed"
-else
-  echo "missing  node (revive needs it: install Node 20+, then run node $dest/mods/revive/revive.mjs install)"
-fi
-
 put() { # put <file in repo> <path under the app folder>
   from="$here/$1"
   to="$dest/$2"
@@ -98,7 +89,7 @@ else
 fi
 
 # Tools some mods use; each mod hides what it can't do without one.
-for tool in gh hc jk codex claude python3 sqlite3 node; do
+for tool in gh hc jk codex claude python3 sqlite3; do
   command -v "$tool" >/dev/null 2>&1 || echo "missing  $tool (optional: see RECIPE.md)"
 done
 echo "done. Restart the app if something looks stale."
