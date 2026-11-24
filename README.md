@@ -56,7 +56,7 @@
 | `tabs-big`, `pane-big`, `agents-big`, `spaces-big`, `workspace-chrome-big`, `workspace-status-big` | 큰 글씨 버전의 기본 화면 조각 |
 | `agent-dash` | 에이전트 대시보드(터미널 밖 웹 화면 포함) |
 | `agent-restart`, `agent-restart-all`, `my-agent-switcher`, `open-with`, `ntfy-notify` | 에이전트 재시작(하나·전부), 전환기, 외부 앱으로 열기, 휴대폰 알림 |
-| `agent-revive` | herdr-core가 터미널을 잃고 같은 주소에 새 셸을 띄우면(코어 재시작·재부팅) 그 자리의 Claude Code 세션을 `claude --resume`으로 되살려요. 화면엔 안 보이고 상태 표시줄의 1px 블록으로 돌아요 |
+| `agent-revive` | herdr-core가 터미널을 잃고 같은 주소에 새 셸을 띄우면(코어 재시작·재부팅) 하단 상태 표시줄에 "↻ 에이전트 N개 복원" 버튼을 띄워요. 누르면 목록에서 골라 그 자리의 Claude Code 세션을 `claude --resume`으로 되살려요. 자동으로 실행하지 않아요 |
 
 ## 저장소에 일부러 넣지 않은 것
 
