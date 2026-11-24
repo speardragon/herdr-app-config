@@ -18,8 +18,9 @@
    ```sh
    sh ~/dev/herdr-app-config/install.sh
    ```
-   - mod 22개, `layouts/ray-theme.json`, `keys.json`, `settings.json`을 앱 폴더에 넣어요.
+   - mod 23개(직접 만든 22개 + 외부 `revive`), `layouts/ray-theme.json`, `keys.json`, `settings.json`을 앱 폴더에 넣어요.
    - 바꾸기 전 파일은 `~/.config/herdr-app/.install-spare/old-<시각>/`에 옮겨 둬요. 다시 실행해도 안전해요.
+   - `node`가 있으면 `revive`의 훅(`~/.claude/settings.json` 등)과 `~/.zshrc` 블록도 설치해요. 바꾸는 파일은 처음 한 번 `<파일>.revive-backup`으로 남겨요.
    - 마지막에 모든 mod가 로드되는지 검사하고 `ray-theme` 레이아웃으로 전환해요. 마지막 줄에 `missing`으로 나온 도구는 선택 사항이에요.
 4. **`RECIPE.md`의 "컴퓨터마다 따로 해야 하는 것"** 을 확인해서 해 주세요 (gh 로그인, ntfy 구독, 상태줄 설정 등).
 5. 앱을 다시 시작하고, 이상이 없는지 확인해요.
@@ -33,7 +34,7 @@
 |---|---|
 | `layouts/ray-theme.json` | 레이아웃: 사이드바, 탭 줄 오른쪽 패널 6개, 하단 상태 표시줄 |
 | `mods/` | 내가 만든 mod 22개 (아래 표). Herdr 기본 mod는 앱이 알아서 설치하니 넣지 않았어요 |
-| `keys.json` | 단축키: `ctrl-tab`은 에이전트 전환기, `cmd-1…9`는 "열기" |
+| `keys.json` | 단축키: `ctrl-tab`은 에이전트 전환기, `cmd-1…9`는 "열기", `cmd-alt-r`은 에이전트 복원(revive) |
 | `settings.json` | 글꼴, 색, 소리, 텔레메트리 끔 |
 | `install.sh` | 설치 스크립트 |
 | `seed/ray-mods/registry.json` | Mods 패널이 업데이트를 받아 올 GitHub 출처(처음 설치할 때 한 번만 복사) |
@@ -56,6 +57,7 @@
 | `tabs-big`, `pane-big`, `agents-big`, `spaces-big`, `workspace-chrome-big`, `workspace-status-big` | 큰 글씨 버전의 기본 화면 조각 |
 | `agent-dash` | 에이전트 대시보드(터미널 밖 웹 화면 포함) |
 | `agent-restart`, `agent-restart-all`, `my-agent-switcher`, `open-with`, `ntfy-notify` | 에이전트 재시작(하나·전부), 전환기, 외부 앱으로 열기, 휴대폰 알림 |
+| `revive` (외부: [dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive), MIT) | herdr-core가 터미널을 잃었을 때(코어 재시작·재부팅) 그 자리의 Claude Code·Codex 세션을 다시 이어요. 새 셸이 뜰 때 자동으로, 또는 `⌘⌥R` 대화상자에서 골라서 |
 
 ## 저장소에 일부러 넣지 않은 것
 
