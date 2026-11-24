@@ -54,6 +54,13 @@ mod가 기대는 것과, 컴퓨터마다 따로 해야 하는 일을 적었어�
 ### ray-locale (번역)
 - 다른 mod는 폴더 밖 파일을 못 가져와서, 번역 파일을 각 mod의 `i18n/`에 복사해 둬요. 번역을 고치면 `ray-locale/locales/ko.js`를 고치고 `sh mods/ray-locale/sync.sh`를 돌리세요.
 
+### agent-revive (에이전트 복원)
+- 20초마다 Claude Code가 도는 터미널의 `~/.claude/sessions/<pid>.json`에서 세션 ID·시작 폴더를 읽어 `~/.config/herdr-app/agent-revive/snapshot.json`에 남겨요(컴퓨터마다 따로 생겨서 저장소엔 없어요).
+- 같은 주소의 셸 pid가 스냅샷과 다르고 그 셸이 프롬프트에서 기다리면 `cd '<폴더>' && claude --resume <id>`를 보내고 토스트로 알려요. 대화가 한 턴도 없던 세션은 새 `claude`로 띄워요.
+- 셸은 그대로인데 Claude만 없으면 직접 끈 것으로 보고 잊어요. 닫은 터미널, 이미 다른 터미널에서 도는 세션도 건드리지 않아요.
+- 앱 창만 껐다 켜면 코어가 터미널을 살려 두니 할 일이 없어요. 코어가 터미널을 잃었을 때만 동작해요.
+- 레이아웃 상태 표시줄의 `agent-revive` 블록(1px)이 있어야 돌아요. Claude Code만 지원해요.
+
 ## 레이아웃을 고칠 때 주의
 
 - mod 폴더는 앱이 처음 보는 순간 `mod.json`(특히 `place: "none"`)을 읽어요. 폴더를 통째로 옮겨 넣을 때는 반쯤 복사된 상태가 보이지 않게 같은 디스크에서 `mv`로 넣으세요(`install.sh`가 그렇게 해요).

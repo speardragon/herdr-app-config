@@ -309,6 +309,16 @@
               }
             },
             {
+              "id": "agent-revive",
+              "type": "block",
+              "content": {
+                "mod": "agent-revive"
+              },
+              "size": {
+                "px": 1
+              }
+            },
+            {
               "id": "chat-watch",
               "type": "block",
               "content": {
