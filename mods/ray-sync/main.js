@@ -20,7 +20,7 @@ const W = 560;
 
 // No prompt can be answered from here: fail instead of waiting on one.
 const git = (args, timeout = 30_000) =>
-  exec("env", ["GIT_TERMINAL_PROMPT=0", "git", "-c", "core.quotepath=false", ...args], { cwd: appHome(), timeout });
+  exec("env", ["GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "git", "-c", "core.quotepath=false", ...args], { cwd: appHome(), timeout });
 
 async function must(args, timeout) {
   const r = await git(args, timeout);
@@ -68,7 +68,11 @@ async function look() {
 }
 
 const state = () => shared(KEY) ?? { repo: false };
-const save = (s) => setShared(KEY, { ...state(), ...s });
+// Shared state re-renders every mod: write only what changed.
+const save = (s) => {
+  const next = { ...state(), ...s };
+  if (JSON.stringify(next) !== JSON.stringify(state())) setShared(KEY, next);
+};
 
 // A short subject from what changed: the mods and files touched.
 function subject(paths) {
