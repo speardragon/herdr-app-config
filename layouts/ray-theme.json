@@ -362,13 +362,13 @@
   "colors": {
     "background": "#21252b4d",
     "canvas": "#00000000",
-    "chrome": "#1c212633"
+    "chrome": "#1c2126cc"
   },
   "terminal_padding": [
     14,
     12
   ],
-  "terminal_opacity": 0.25,
+  "terminal_opacity": 0.75,
   "divider": {
     "width": 1,
     "color": "border"
