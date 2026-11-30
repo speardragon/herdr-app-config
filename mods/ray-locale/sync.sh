@@ -10,7 +10,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 MODS="$(dirname "$SRC")"
 NOTE="// Copied from mods/ray-locale by its sync.sh: edit it there, then run sync.sh."
 
-I18N="agents-big spaces-big tabs-big pane-big workspace-chrome-big workspace-status-big ray-usage ray-jenkins ray-prs ray-sessions ray-notes ray-sidebar ray-chat ray-mods ray-close"
+I18N="agents-big spaces-big tabs-big pane-big workspace-chrome-big workspace-status-big ray-usage ray-jenkins ray-prs ray-sessions ray-notes ray-sidebar ray-chat ray-mods ray-close ray-sync"
 GITHUB="pane-big ray-prs ray-mods"
 
 copy() { # copy <source file> <destination file>

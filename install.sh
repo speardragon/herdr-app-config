@@ -11,6 +11,12 @@ stamp=$(date +%Y%m%d%H%M%S)
 tmp="$dest/.install-spare/tmp"
 old="$dest/.install-spare/old-$stamp"
 
+# The app folder is itself a clone (join.sh): git pull, not this, brings changes.
+if [ "$here" = "$(CDPATH= cd -- "$dest" 2>/dev/null && pwd)" ]; then
+  echo "This repo is the app folder itself: use git pull (or the Config chip) instead." >&2
+  exit 1
+fi
+
 if [ ! -d "$dest/mods" ] || [ ! -d "$dest/layouts" ]; then
   echo "No Herdr app folder at $dest." >&2
   echo "Install the Herdr app and open it once, then run this again." >&2

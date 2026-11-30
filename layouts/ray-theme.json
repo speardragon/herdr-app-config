@@ -276,6 +276,16 @@
               }
             },
             {
+              "id": "ray-sync",
+              "type": "block",
+              "content": {
+                "mod": "ray-sync"
+              },
+              "size": {
+                "px": 104
+              }
+            },
+            {
               "id": "jenkins",
               "type": "block",
               "content": {
