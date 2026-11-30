@@ -28,6 +28,8 @@ GIT_TERMINAL_PROMPT=0 git fetch -q origin
 # Never checkout or reset --hard here: the app runs these files.
 git rev-parse -q --verify HEAD >/dev/null || git reset -q --mixed origin/main
 git branch -q -u origin/main 2>/dev/null || true
+# Missing here, so nothing is overwritten; without it every app file shows up.
+[ -e .gitignore ] || git checkout -q -- .gitignore
 
 echo "joined. What differs from the repo (M changed here, D only in the repo, ?? only here):"
 git status --short
