@@ -3,12 +3,15 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
-import { alpha, card, empty, icon, kindColor, mongoLeaf, pill, programIcon, scrollArea, sectionTitle, stackBar, statusColor, statusGlyph, subGlyph, STATUS_LABEL, STATUS_RANK } from "./kit.js";
+import { alpha, button, card, empty, icon, kindColor, mongoLeaf, pill, programIcon, scrollArea, sectionTitle, stackBar, statusColor, statusGlyph, subGlyph, STATUS_LABEL, STATUS_RANK } from "./kit.js";
 import { KINDS, isMongo, kindOf, toolTarget, toolTitle } from "../lib/tools.js";
-import { callStatus, isHumanPrompt } from "../lib/session.js";
-import { clip, firstLine, fmtDur, fmtInt, fmtK, relTime, sum } from "../lib/format.js";
+import { callStatus, isHumanPrompt, turnDetail } from "../lib/session.js";
+import { clip, clock12, dayFull, dayOf, firstLine, fmtDur, fmtInt, fmtK, relTime, sum } from "../lib/format.js";
 import { relPath } from "../lib/paths.js";
 import { subsCard } from "./subs.js";
+import { stageView } from "./stage/index.js";
+import { budget } from "./stage/rich.js";
+import { BUBBLE_MAX, CHAT, agentAvatar, aiText, meAvatar, mineText, promptImages, thinking } from "./prompts.js";
 
 const stat = (label, value, sub, t, extra = null) =>
   card(t).flex_1().min_w(170).p(14).gap(6)
@@ -144,10 +147,162 @@ function agentOverview(ctx, t) {
       .child(contextCard(session, t))
       .child(activityCard(session, d, t))
       .child(filesCard(d, t)))
-    .child(nowCard(ctx, d, t))
+    .child(session.prompts.length ? convoCard(ctx, t) : nowCard(ctx, d, t))
     .child(subsCard(ctx, t) ?? div())
-    .child(turnsCard(ctx, d, t) ?? div())
+    .child(session.prompts.length ? div() : turnsCard(ctx, d, t) ?? div())
     .child(topFiles(ctx, d, t) ?? div()));
+}
+
+// ---------- 대화: the last turns as a chat, the calls between answers as a carousel ----------
+
+const OV_TURNS = 3;
+const TIME_W = 56;
+const TIME = "#8E8E93";
+const TC_LINE = "#2C2D31";
+const SWIPE = 90; // px of sideways wheel that turns one card
+const SWIPE_REST = 380; // ms after a turn before the next — one swipe, one card
+const swipes = new Map(); // carousel key → { dx, at } (wheel deltas between frames)
+
+const stamp = (ts, extra = null) => v_flex().w(TIME_W).flex_none().pb(2).text_size(10.5).text_color(TIME)
+  .when(Boolean(extra), (e) => e.child(div().child(extra ?? "")))
+  .when(Boolean(ts), (e) => e.child(div().child(clock12(ts))));
+
+const dayLine = (ts) => h_flex().w_full().py(4).justify_center()
+  .child(h_flex().h(24).px(12).items_center().rounded(12).bg("#1C1C1E").child(div().text_size(11.5).font_medium().text_color("#C7C7CC").child(dayFull(ts))));
+
+// Newest first: 1 is the latest call.
+// - the card on screen is kept by call id, so a new call doesn't move it; null follows the newest
+function carousel(key, run, live, ctx, t) {
+  const { session, agent, scope } = ctx;
+  const calls = [...run].reverse();
+  const open = Boolean(ctx.ui(`tc:${key}:open`, live));
+  const at = Math.max(0, calls.findIndex((c) => c.id === ctx.ui(`tc:${key}:id`, null)));
+  const status = (c) => callStatus(c, session, agent.status);
+  const running = calls.some((c) => ["running", "pending"].includes(status(c)));
+  const go = (k, cx) => {
+    k = Math.max(0, Math.min(calls.length - 1, k));
+    ctx.setUi(`tc:${key}:open`, true, cx);
+    ctx.setUi(`tc:${key}:id`, k === 0 ? null : calls[k].id, cx);
+  };
+  const names = [...new Set(calls.map((c) => toolTitle(c)))].slice(0, 4).join(" · ");
+  const navBtn = (id, name, k, off) => div().id(`${key}-${id}`).size(26).flex_none().rounded(6).flex().items_center().justify_center()
+    .when(!off, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => go(k, cx)))
+    .child(icon(name, 14, off ? alpha(t.dim, 0.4) : t.muted));
+  const head = h_flex().w_full().gap(10).items_center().pl(6).pr(6).py(6)
+    .child(h_flex().id(`${key}-toggle`).flex_none().max_w(300).gap(7).items_center().px(6).py(4).rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => ctx.setUi(`tc:${key}:open`, !open, cx))
+      .child(icon(open ? "chevron-down" : "chevron-right", 13, t.muted))
+      .child(running ? icon("spinner", 12, t.working).spin(900) : icon("terminal", 13, t.muted))
+      .child(div().flex_none().text_size(12.5).text_color(t.muted).child("한 일"))
+      .child(div().flex_none().text_size(12.5).font_semibold().text_color(t.foreground).child(String(calls.length)))
+      .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(names)))
+    .child(h_flex().flex_1().min_w(0).gap(3).flex_wrap().items_center().children(calls.map((c, k) => {
+      const color = kindColor(t, kindOf(c), isMongo(c));
+      const on = open && k === at;
+      return div().id(`${key}-tick-${k}`).w(9).h(on ? 18 : 14).flex_none().rounded(2).cursor_pointer()
+        .bg(alpha(color, on ? 1 : 0.45)).hover((s) => s.bg(alpha(color, 0.8)))
+        .when(status(c) === "error", (e) => e.border(1).border_color(t.blocked))
+        .when(on, (e) => e.border(1).border_color("#000000"))
+        .on_click((_e, cx) => go(k, cx));
+    })))
+    .when(open, (e) => e
+      .child(div().flex_none().text_size(11.5).text_color(t.dim).child(`${at + 1} / ${calls.length}`))
+      .child(navBtn("prev", "chevron-left", at - 1, at === 0))
+      .child(navBtn("next", "chevron-right", at + 1, at === calls.length - 1)));
+  const box = v_flex().w_full().max_w(BUBBLE_MAX).rounded(12).border(1).border_color(running ? alpha(t.working, 0.5) : TC_LINE).bg("#121316").child(head);
+  if (!open) return box;
+  const call = calls[at];
+  return box.child(v_flex().id(`${key}-view`).w_full().gap(10).px(14).pt(12).pb(12).border_t(1).border_color(TC_LINE)
+    // A sideways swipe turns the card; up and down still scroll the page.
+    .on_scroll_wheel((e, cx) => {
+      const dx = e?.delta?.x ?? 0;
+      const dy = e?.delta?.y ?? 0;
+      if (Math.abs(dx) <= Math.abs(dy)) return;
+      const sw = swipes.get(key) ?? { dx: 0, at: 0 };
+      if (Date.now() - sw.at < SWIPE_REST) return;
+      sw.dx += dx;
+      if (Math.abs(sw.dx) >= SWIPE) {
+        const k = at + (sw.dx < 0 ? 1 : -1);
+        sw.dx = 0;
+        sw.at = Date.now();
+        if (k >= 0 && k < calls.length) go(k, cx);
+      }
+      swipes.set(key, sw);
+    })
+    .child(stageView(call, { ...ctx.stageCtx(scope, session, agent, call), compact: true }, t))
+    .child(h_flex().w_full().justify_end().child(button(`${key}-open`, "도구 호출에서 열기", (_e, cx) => ctx.openCall(scope, call.id, cx), t, { iconName: "arrow-right", quiet: true }))));
+}
+
+function convoTurn(prompt, live, ctx, t) {
+  const { session, agent, scope } = ctx;
+  const turn = turnDetail(session, prompt.n);
+  const items = [...turn.replies.map((r) => ({ ts: r.ts, r })), ...turn.calls.map((c) => ({ ts: c.ts, c }))].sort((x, y) => x.ts - y.ts);
+  const bubble = (child) => div().w_full().max_w(BUBBLE_MAX).px(14).py(10).rounded(16).bg(CHAT.theirs).text_color(CHAT.theirsText).child(child);
+  const minute = (ts) => Math.floor((ts ?? 0) / 60000);
+  const line = (body, ts) => h_flex().w_full().gap(6).items_end().child(v_flex().flex_1().min_w(0).max_w(BUBBLE_MAX).gap(4).child(body)).child(ts ? stamp(ts) : div().w(TIME_W).flex_none());
+  const parts = [];
+  let run = [];
+  let seg = 0;
+  const flush = (last) => {
+    if (!run.length) return;
+    parts.push(line(carousel(`${scope}|${prompt.n}|${seg++}`, run, live && last, ctx, t), null));
+    run = [];
+  };
+  items.forEach((it, i) => {
+    if (it.c) return void run.push(it.c);
+    flush(false);
+    const r = it.r;
+    const next = items.slice(i + 1).find((x) => x.r);
+    parts.push(line(v_flex().w_full().gap(4)
+      .when(r.thoughts.length > 0, (e) => e.child(thinking(`ov-${scope}-${r.n}`, r.thoughts, ctx, t)))
+      .child(bubble(aiText(`ov-${scope}-${r.n}`, r.text, ctx, t, undefined, budget(1200, 80)))), !next || minute(next.r.ts) !== minute(r.ts) ? r.ts : null));
+  });
+  flush(true);
+  if (turn.trailing.length) parts.push(line(thinking(`ov-${scope}-end${prompt.n}`, turn.trailing, ctx, t), null));
+  if (live && (agent.status === "working" || agent.status === "blocked")) parts.push(line(bubble(div().text_size(13).text_color(CHAT.name).child(agent.status === "blocked" ? "답을 기다리고 있어요" : "아직 답하는 중이에요…")), null));
+  const quiet = prompt.kind === "notice" || prompt.kind === "answer";
+  const text = quiet ? prompt.display || prompt.text : prompt.text;
+  const mine = quiet
+    ? h_flex().w_full().justify_center().child(div().max_w(520).truncate().px(10).h(22).rounded(11).bg("#141416").text_size(11).text_color(TIME).flex().items_center()
+      .child(`${clock12(prompt.ts)} · ${String(text ?? "").split("\n")[0].slice(0, 90)}`))
+    : h_flex().w_full().gap(8).items_start().justify_end()
+      .child(h_flex().flex_1().min_w(0).gap(6).items_end().justify_end()
+        .child(stamp(prompt.ts, `#${prompt.n}`).items_end())
+        .child(v_flex().min_w(0).gap(8).items_end()
+          .when(prompt.images > 0, (e) => e.child(promptImages({ prompt, session, address: scope, agent }, ctx, t)))
+          .when(Boolean(String(text ?? "").trim()) || !prompt.images, (e) => e.child(div().min_w(0).max_w(BUBBLE_MAX).px(14).py(10).rounded(16).bg(CHAT.mine).child(mineText(text, 40))))))
+      .child(meAvatar(ctx));
+  return v_flex().w_full().gap(16).child(mine)
+    .when(parts.length > 0, (e) => e.child(h_flex().w_full().gap(8).items_start().child(agentAvatar(agent, t)).child(v_flex().flex_1().min_w(0).gap(8).children(parts))));
+}
+
+function convoCard(ctx, t) {
+  const { session, scope, agent } = ctx;
+  const all = session.prompts;
+  const shown = ctx.ui(`ov-turns:${scope}`, OV_TURNS);
+  const list = all.slice(-shown);
+  const older = all.length - list.length;
+  const rows = [];
+  let day = null;
+  list.forEach((p, i) => {
+    if (p.ts && dayOf(p.ts) !== day) {
+      day = dayOf(p.ts);
+      rows.push(dayLine(p.ts));
+    }
+    rows.push(convoTurn(p, i === list.length - 1, ctx, t));
+  });
+  return card(t).p(14).gap(12)
+    .child(h_flex().w_full().gap(8).items_center()
+      .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child("대화"))
+      .child(agent.sub ? subGlyph(agent, t) : statusGlyph(agent.status, t, true))
+      .child(button("ov-chat", "전체 대화", (_e, cx) => {
+        ctx.openChat(scope, all[all.length - 1]?.n ?? 1, cx);
+        ctx.pickLens("prompts", cx);
+      }, t, { iconName: "message" })))
+    .child(v_flex().w_full().gap(16).p(16).rounded(14).bg(CHAT.ground)
+      .when(older > 0, (e) => e.child(h_flex().w_full().justify_center()
+        .child(button("ov-older", `이전 대화 ${fmtInt(older)}개 중 ${Math.min(5, older)}개 더 보기`, (_e, cx) => ctx.setUi(`ov-turns:${scope}`, shown + 5, cx), t, { iconName: "message" }))))
+      .children(rows));
 }
 
 // ---------- all agents ----------

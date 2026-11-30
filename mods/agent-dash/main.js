@@ -4,8 +4,9 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, h_resizable, resizable_panel, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { agents, terminals, panes, machines, spaces, shared, home, run, notify, setAgentOrder, nextCommand, props, closeOverlay, focused } from "herdr";
-import { SessionStore } from "./data/store.js";
+import { SessionStore, providerOf } from "./data/store.js";
 import * as reader from "./data/reader.js";
+import { ccSubAgents } from "./data/reader.js";
 import { webAddress, writeSpaces } from "./data/web.js";
 import { tokens, empty } from "./ui/kit.js";
 import { endedTerminals } from "./data/ended.js";
@@ -16,6 +17,7 @@ import { agentHead, fleetHead, lensTabs, LENSES } from "./ui/head.js";
 import { callsLens } from "./ui/calls.js";
 import { callItems, findCall, neighbor, parseCallKey } from "./ui/model.js";
 import { stageView } from "./ui/stage/index.js";
+import { termWindow } from "./ui/stage/shell.js";
 import { overviewLens } from "./ui/overview.js";
 import { linksLens } from "./ui/links.js";
 import { promptsLens } from "./ui/prompts.js";
@@ -45,6 +47,8 @@ export default class AgentDash extends View {
     this.followed = {};
     this.callsVisible = { start: 0, end: 0 }; // rows the calls list last drew (set by the list)
     this.cache = {};
+    this.cc = {}; // Claude Code's own sub-agents by agent address (refreshCc)
+    this.ccAt = 0;
     this.ended = {};
     this.endedAt = 0;
     // How the rail groups agents ("status" | "space") and which spaces are folded: kept across opens.
@@ -54,8 +58,9 @@ export default class AgentDash extends View {
     this.followFocus = this.stored("rail.followFocus", true) !== false;
     this.lastFocus = this.state?.scope ?? null;
     this.state = {
-      // Opens on the agent it was called from (the terminal that had the keyboard).
-      scope: this.callerScope(),
+      // Opens on the agent it was called from (the terminal that had the keyboard),
+      // or on props.scope (a Claude Code sub-agent opened from elsewhere: cc~<id>).
+      scope: props()?.scope ?? this.callerScope(),
       lens: "overview",
       sel: {},
       kind: "all",
@@ -63,6 +68,8 @@ export default class AgentDash extends View {
       detailOpen: false,
       ui: {},
     };
+    // Asked for a scope: following focus picks up only the next focus change
+    if (props()?.scope) this.lastFocus = this.callerScope();
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);
     cx.spawn(async (cx) => {
@@ -137,7 +144,7 @@ export default class AgentDash extends View {
 
   /** Agents and their sub-agents (live from herdr, finished ones from `hc ls --all`). */
   roster() {
-    return buildRoster(agents(), terminals(), [...Object.values(this.ended), ...this.justEnded()]);
+    return buildRoster(agents(), terminals(), [...Object.values(this.ended), ...this.justEnded()], Date.now(), this.cc);
   }
 
   /** Sub-agents that left terminals() a moment ago and that `hc ls --all` hasn't answered for
@@ -182,6 +189,36 @@ export default class AgentDash extends View {
     });
   }
 
+  /** Claude Code's own sub-agents: every 3s while a Claude agent works or one of them runs, else every 20s. */
+  refreshCc(now, cx) {
+    const mine = terminals().filter((t) => t.state === "live" && providerOf({ app: t.agent ?? t.status?.app ?? t.report?.app, program: t.program }) === "claude" && !t.address.includes("/"));
+    const hot = mine.some((t) => (t.status?.state ?? t.status) === "working") || Object.values(this.cc).some((l) => l.some((s) => s.status === "running"));
+    if (this.ccBusy || now - this.ccAt < (hot ? 3000 : 20000)) return;
+    this.ccAt = now;
+    if (!mine.length) {
+      this.ccLoaded = true;
+      if (Object.keys(this.cc).length) { this.cc = {}; cx.notify(); }
+      return;
+    }
+    this.ccBusy = true;
+    cx.spawn(async (cx) => {
+      try {
+        const next = await ccSubAgents(mine.map((t) => [t.address, t.foreground?.pid ?? null]));
+        this.ccLoaded = true;
+        const sig = JSON.stringify(next);
+        if (sig !== this.ccSig) {
+          this.ccSig = sig;
+          this.cc = next;
+          cx.notify();
+        }
+      } catch {
+        // keeps what it had
+      } finally {
+        this.ccBusy = false;
+      }
+    });
+  }
+
   tick(cx) {
     // Take the keyboard once it is open, so Esc and the other keys work without a click
     // (focusing can't happen during a render, nor before the first one: the ticks after it do it).
@@ -196,6 +233,7 @@ export default class AgentDash extends View {
     this.syncFocus(cx);
     const now = Date.now();
     this.refreshEnded(now, cx);
+    this.refreshCc(now, cx);
     const roster = this.roster();
     const terms = this.allTerms();
     const list = Object.values(roster.nodes).filter((n) => n.isAgent);
@@ -333,6 +371,7 @@ export default class AgentDash extends View {
     if (k === "f") return this.update({ follow: !this.state.follow }, cx);
     // Esc closes the dashboard. Only on a narrow window, where a detail covers its list, does it
     // first go back to the list.
+    if (k === "escape" && this.state.ui.termPop) return this.setUi("termPop", null, cx);
     if (k === "escape" && this.state.detailOpen && this.size.width < 860) return this.update({ detailOpen: false }, cx);
     if (k === "escape" && props()?.overlay) return closeOverlay(props().overlay);
     if (this.state.lens === "calls" && (k === "j" || k === "down" || k === "k" || k === "up")) this.stepCall(k === "j" || k === "down" ? 1 : -1, cx);
@@ -375,7 +414,24 @@ export default class AgentDash extends View {
       openUrl: (url, cx) => cx.open_url(url),
       openFile: (path, cx) => this.openFile(path, cx),
       request: cx ? (key, load) => this.request(key, load, cx) : null,
+      openTerm: (c, cx) => this.setUi("termPop", { address: agentAddr, id: c.id }, cx),
     };
+  }
+
+  /** The terminal window over the dashboard (ui.termPop, a shell call's whole output), or null. */
+  termLayer(t) {
+    const pop = this.state.ui.termPop;
+    const session = pop ? this.store.get(pop.address) : null;
+    const call = session?.calls.find((c) => c.id === pop.id);
+    if (!call) return null;
+    const agent = this.lastRoster?.nodes[pop.address] ?? null;
+    const close = (cx) => this.setUi("termPop", null, cx);
+    const ctx = { ...this.stageCtx(pop.address, session, agent, call), openTerm: null };
+    const w = Math.min(1100, this.size.width - 48);
+    const h = Math.round(this.size.height * 0.82);
+    return div().id("term-pop-scrim").absolute().inset_0().flex().items_center().justify_center().bg("#05060899")
+      .on_mouse_down("left", (_e, cx) => close(cx))
+      .child(div().w(w).child(termWindow(call, ctx, t, h, close)));
   }
 
   followNewest(items) {
@@ -555,13 +611,17 @@ export default class AgentDash extends View {
     const list = Object.values(roster.nodes).filter((n) => n.isAgent);
     const byAddr = Object.fromEntries(list.map((a) => [a.address, a]));
     setAgentOrder(this.railOrder(roster).filter((a) => roster.nodes[a]?.state === "live"));
-    if (this.state.scope !== "all" && !byAddr[this.state.scope]) this.state = { ...this.state, scope: "all" };
+    // A Claude Code sub-agent asked for before the first refreshCc answer waits for it
+    const waiting = this.state.scope.startsWith("cc~") && !byAddr[this.state.scope] && !this.ccLoaded;
+    if (this.state.scope !== "all" && !byAddr[this.state.scope] && !waiting) this.state = { ...this.state, scope: "all" };
     const width = this.size.width;
     const compactRail = width < 980;
     const compact = width < 860;
     const railEl = rail({ group: this.railGroup, onGroup: (g, cx) => this.setRailGroup(g, cx), followFocus: this.followFocus, onFollowFocus: (on, cx) => this.setFollowFocus(on, cx), spaces: spaces(), colors: shared("space.colors") ?? {}, logos: shared("space.logos") ?? {},
       folded: (id) => this.foldedSpaces.has(id), onFold: (id, cx) => this.toggleSpace(id, cx), roster, terms: this.terms, scope: this.state.scope, compact: compactRail, width: compactRail ? RAIL_NARROW : null, machines: machines(), onPick: (a, cx) => this.pickScope(a, cx) }, t);
-    const content = this.state.scope === "all"
+    const content = waiting
+      ? v_flex().flex_1().min_w(0).h_full().child(empty("서브에이전트를 찾고 있어요", "Claude Code 기록에서 이 서브에이전트를 읽는 중이에요.", t, "bot"))
+      : this.state.scope === "all"
       // 전체 현황 starts empty: only its name, until what it should show is decided.
       ? v_flex().flex_1().min_w(0).h_full().items_center().justify_center().child(div().text_size(22).font_semibold().text_color(t.muted).child("전체 현황"))
       : v_flex().flex_1().min_w(0).size_full()
@@ -581,6 +641,8 @@ export default class AgentDash extends View {
         this.size = size;
         cx.notify();
       })
-      .children(split);
+      .relative()
+      .children(split)
+      .child(this.termLayer(t) ?? div());
   }
 }

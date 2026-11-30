@@ -5,8 +5,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
+import { openInDash } from "./cc-popup.js";
 import { colorOf, MENU } from "./agent-color.js";
-import { duration, icon, kidStatus, statusMark, RANK } from "./agents.js";
+import { icon, kidStatus, statusMark, RANK } from "./agents.js";
 import { tr } from "./i18n/i18n.js";
 
 const AGENT_H = 32;
@@ -60,9 +61,25 @@ function pin(v, t, a, color) {
     .child(svg("mods/workspace-chrome/pin.svg").size(13));
 }
 
+// On a hovered kept sub-agent (one given a pane): parks it. The pane goes, it
+// keeps running, and its row says (b) again.
+function park(t, terminal) {
+  return div().id(`park-${terminal}`).flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip(tr("Park: take its pane away, it keeps running"))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      run("terminal.park", { terminal });
+    })
+    .child(svg("mods/workspace-chrome/layers.svg").size(13));
+}
+
 // o: { x, last, name, subs, listed, since (ms, 0: unknown), now }
 // An idle agent's name: the text color a little dimmed, a light gray on dark themes.
 const idleText = (t) => (/^#[0-9a-f]{6}$/i.test(t.foreground ?? "") ? `${t.foreground}B3` : t.muted);
+
+// The terminal's address, as hc takes it.
+const badge = (t, address) => div().flex_none().px(5).h(17).flex().items_center().rounded(5).bg(t.hover).text_size(12).text_color(t.muted).child(address);
 
 export function agentRow(v, t, a, o) {
   const pic = icon(a.program, 16, t.foreground);
@@ -87,28 +104,66 @@ export function agentRow(v, t, a, o) {
       .child(div().flex_1().min_w(0).truncate().text_color(idle ? idleText(t) : t.foreground).child(o.name))
       .when(o.subs.length > 0, (el) => el.child(fold(v, t, a, o.subs, o.listed)))
       .when(hovered, (el) => el.child(pin(v, t, a, color)))
-      .when(!hovered && Boolean(o.since), (el) => el.child(div().flex_none().text_size(12.5).text_color(t.dim).child(duration(o.now - o.since))))
+      .when(!hovered, (el) => el.child(badge(t, a.address)))
       .child(statusMark(t, a.status, false, o.bg)));
 }
 
-// A sub-agent under its agent. o: { x, through, listed, shown }
-export function subRow(t, s, o) {
+// A sub-agent under its agent. o: { x, through, listed, shown, pane, mate }
+// `mate`: no sub-agent but a pane split in a kept one's tab: nothing to park.
+// `pane`: its pane once kept (terminal.keep). It stays here, without the (b);
+// a click goes to the pane instead of peeking.
+export function subRow(v, t, s, o) {
   const k = s.t;
   const pic = icon(k.program, 14, t.foreground);
-  const on = k.address === o.shown;
+  const on = k.address === o.shown || Boolean(o.pane?.focused);
+  const hovered = v.hovered === k.address;
   return h_flex().id(`sub-${k.address}`).h(SUB_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: o.through, tick: false })))
     .child(h_flex().id(`sub-pill-${k.address}`).flex_1().min_w(0).h(SUB_H - 1).pl(14).pr(7).rounded(7).items_center().text_size(14)
       .when(on, (el) => el.bg(t.raised))
       .cursor_pointer()
       .hover((st) => st.bg(t.hover))
-      .on_click(() => run("terminal.peek", { terminal: k.address }))
+      .on_hover((over, cx) => {
+        if (over) v.hovered = k.address;
+        else if (v.hovered === k.address) v.hovered = null;
+        cx.notify();
+      })
+      // Under its parent wherever that is: not a row to drag (tabGroup).
+      .on_mouse_down("left", (_e, cx) => { v.drag = null; cx.stop_propagation(); })
+      .on_click(() => (o.pane ? run("pane.focus", { pane: o.pane.pane }) : run("terminal.peek", { terminal: k.address })))
       .children(s.lines.map((l) => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), (el) => el.border_l(1.5).border_color(lineColor(t)))
         .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6))))
+      // Without a pane: running in the background, seen by peeking.
+      .when(!o.pane, (el) => el.child(div().flex_none().mr(5).text_color(t.dim).child("(b)")))
       .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
+      .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
+      .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
       .child(statusMark(t, kidStatus(k, o.listed), true, o.bg)));
+}
+
+// A Claude Code sub-agent (cc-subs.js) under its agent: no terminal of its own,
+// so a click opens its popup (cc-popup.js). o: { x, through, boxed, pane, program }
+export function ccRow(v, t, s, o) {
+  const c = s.cc;
+  const key = `cc-${c.id}`;
+  const pic = icon(o.program, 14, t.foreground);
+  const state = c.status === "running" ? tr("running") : c.status === "failed" ? tr("failed") : tr("finished");
+  return h_flex().id(key).h(SUB_H).flex_none().items_center()
+    .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: o.through, tick: false })))
+    .child(h_flex().id(`${key}-pill`).flex_1().min_w(0).h(SUB_H - 1).pl(14).pr(7).rounded(7).items_center().text_size(14)
+      .cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .tooltip(tr("Claude Code sub-agent ({kind}, {model}): {state}", { kind: c.kind ?? "agent", model: c.model ?? "–", state }))
+      .on_mouse_down("left", (_e, cx) => { v.drag = null; cx.stop_propagation(); })
+      .on_click(() => openInDash(c.id))
+      .children(s.lines.map((l) => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+        .when(Boolean(l), (el) => el.border_l(1.5).border_color(lineColor(t)))
+        .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6))))
+      .when(Boolean(pic), (el) => el.child(div().mr(8).opacity(0.7).child(pic)))
+      .child(div().flex_1().min_w(0).truncate().text_color(c.status === "running" ? t.foreground : t.dim).child(c.name))
+      .child(statusMark(t, c.status === "running" ? "working" : c.status === "failed" ? "blocked" : "done", true)));
 }
 
 // A terminal that runs no agent, under its space's agents: the terminal mark,
@@ -125,7 +180,7 @@ export function termRow(t, p, o) {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("pane.focus", { pane: p.pane }))
-      .child(svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
+      .child(icon(p.program, 14, t.muted) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().text_color(p.focused ? t.foreground : t.muted).child(name))
       .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd))));
 }

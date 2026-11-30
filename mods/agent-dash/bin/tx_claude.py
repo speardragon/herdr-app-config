@@ -20,8 +20,10 @@ DOCS_LIMIT = 400000
 FILE_LIMIT = 200000
 
 
-def consume(raw):
-    """One transcript line (bytes, newline included) -> list of events."""
+def consume(raw, main=False):
+    """One transcript line (bytes, newline included) -> list of events.
+    `main`: a sub-agent's own file (subagents/agent-*.jsonl), whose lines are all marked
+    sidechain; read as its own conversation instead of steps under a parent."""
     if raw.startswith(b'{"type":"'):
         end = raw.find(b'"', 9)
         kind = raw[9:end].decode("utf-8", "replace")
@@ -31,6 +33,8 @@ def consume(raw):
         title = obj.get(TITLE_TYPES[kind])
         return [{"k": "title", "kind": kind, "text": title}] if isinstance(title, str) else []
     obj = json.loads(strip_base64(raw))
+    if main:
+        obj.pop("isSidechain", None)
     kind = obj.get("type")
     if kind == "assistant":
         return assistant(obj)

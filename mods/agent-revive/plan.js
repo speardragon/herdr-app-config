@@ -16,6 +16,13 @@ export function isSessionId(value) {
   return typeof value === "string" && UUID.test(value);
 }
 
+// flock.role=bot/worker 터미널은 되살릴 대상이 아니다 — hc ls --json에는 라벨이 없어
+// scan()이 따로 조회한 주소 목록으로 걸러낸다.
+export function withoutFlock(list, flockAddresses) {
+  const flock = new Set(flockAddresses);
+  return (Array.isArray(list) ? list : []).filter((t) => !flock.has(t.address));
+}
+
 // 셸이 프롬프트에서 기다리는 중 — 앞에 돌고 있는 프로그램이 없다.
 export function atPrompt(term) {
   return term?.state === "live" && isShell(term.argv?.[0]) && term.foreground?.pid === term.pid;

@@ -39,6 +39,14 @@ async function run(args) {
 export const syncTranscript = ({ provider, pid, cwd, file, offset, hints }) =>
   run(["sync", provider, String(pid), cwd ?? "", file ?? "-", String(offset ?? 0), BUDGET, ...(hints ? [JSON.stringify(hints)] : [])]);
 
+/** Claude Code's own sub-agents of the given agents. pairs: [[address, pid | null]].
+ *  -> { address: [{ id, name, kind, model, depth, status, started, ended, file }] } */
+export async function ccSubAgents(pairs) {
+  const args = pairs.map(([address, pid]) => (pid ? `${address}=${pid}` : address));
+  const r = await exec("python3", [`${appHome()}/mods/agent-dash/bin/cc_subs.py`, ...args], { timeout: 15000 });
+  return JSON.parse(r.stdout || "{}");
+}
+
 /** Reads any transcript file (a sub-agent's) from `offset`. */
 export const readTranscript = ({ provider, file, offset }) => run(["read", provider, file, String(offset ?? 0), BUDGET]);
 

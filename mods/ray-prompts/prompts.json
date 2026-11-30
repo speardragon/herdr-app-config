@@ -2,5 +2,13 @@
   {
     "label": "STE 설명",
     "text": "한국어로 설명해. 80% ASD-STE100.\n문장은 짧게. 한 문장에 하나.\n같은 것은 같은 말로.\n수동태와 돌려 말하는 표현은 빼.\n사실만. 비유와 새 주장은 넣지 마."
+  },
+  {
+    "label": "철저·과감",
+    "text": "Be thorough in your analysis and bold in your recommendations"
+  },
+  {
+    "label": "STE 다시 쓰기",
+    "text": "아래 글을 한국어로 다시 써. 80% ASD-STE100.\n의미는 그대로. 문장만 짧게 쪼개.\n한 문장에 하나. 능동태. 같은 대상은 같은 단어.\n애매한 말, 강조, 없는 내용은 빼.\n코드, 명령어, 고유명사는 그대로."
   }
 ]

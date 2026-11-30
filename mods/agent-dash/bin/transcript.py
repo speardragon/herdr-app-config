@@ -34,6 +34,11 @@ DEFAULT_BUDGET = 5_000_000
 PARSERS = {"claude": tx_claude.consume, "codex": tx_codex.consume}
 
 
+def is_subagent_file(path):
+    """Claude Code's own sub-agent (its Agent tool): <session>/subagents/agent-<id>.jsonl."""
+    return os.path.basename(os.path.dirname(path)) == "subagents" and os.path.basename(path).startswith("agent-")
+
+
 def write(record, out=None):
     line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
     (out or sys.stdout).write(line)
@@ -44,6 +49,8 @@ def read(provider, path, offset, budget, out=None, seen=None):
     """Writes events from `offset` to `out`; `seen(event)` lets a caller watch them (the web server
     learns which files a session touched, so it only serves those)."""
     consume = PARSERS[provider]
+    if provider == "claude" and is_subagent_file(path):
+        consume = lambda raw: tx_claude.consume(raw, main=True)  # noqa: E731
     size = os.path.getsize(path)
     reset = offset > size
     pos = 0 if reset else offset

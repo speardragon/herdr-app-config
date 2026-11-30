@@ -2,7 +2,7 @@
 // colored output with stderr marked, exit code, background and timeout chips.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { alpha, button, chip, icon } from "../kit.js";
 import { LINE_H, codeView, rowsBox, tabs, tokenLine } from "../code.js";
 import { ansiLines, stripAnsi } from "../../lib/ansi.js";
@@ -73,6 +73,56 @@ export function outputBlock(text, ctx, t, key, stderr = false) {
       .child(icon("fold", 11, t.accent)).child(`${fmtInt(lines.length - 50)}줄 더 보기`);
   };
   return rowsBox(key, shown.length, render, t, { width: widest * 7.4 + 60 });
+}
+
+// 개요 cards (ctx.compact) fold an output longer than OUT_PEEK lines to its last line, with
+// 펼치기 and the terminal window (termWindow, opened by ctx.openTerm).
+const OUT_PEEK = 2;
+const lineCount = (text) => (String(text ?? "").trim() ? String(text).replace(/\n$/, "").split("\n").length : 0);
+// Claude Code's own "Shell cwd was reset to …" note says nothing about the command
+const lastLine = (text) => stripAnsi(maskSecrets(String(text ?? "")).text).split("\n").map((l) => l.trim()).filter((l) => l && !/^Shell cwd was reset to /.test(l)).pop() ?? "";
+
+function outputActs(call, ctx, t, key, open, total) {
+  return h_flex().gap(6).items_center().pt(2)
+    .child(button(`${key}-fold`, open ? "접기" : `펼치기 (${fmtInt(total)}줄)`, (_e, cx) => ctx.setUi(key, !open, cx), t, { iconName: open ? "chevron-up" : "chevron-down" }))
+    .when(Boolean(ctx.openTerm), (e) => e.child(button(`${key}-pop`, "터미널 창으로 보기", (_e, cx) => ctx.openTerm(call, cx), t, { iconName: "terminal" })));
+}
+
+/** A shell call's whole output in a window that scrolls: the layer main.js draws over the
+ *  dashboard. `h`: the window's height (px); `onClose(cx)`. */
+export function termWindow(call, ctx, t, h, onClose) {
+  const input = call.input ?? {};
+  const command = Array.isArray(input.command) ? input.command.join(" ") : input.command ?? input.cmd ?? "";
+  const x = call.result?.extra ?? {};
+  const code = exitCode(call);
+  const stdout = x.stdout ?? (x.stderr == null ? call.result?.text : "") ?? "";
+  const stderr = x.stderr ?? "";
+  const rows = [
+    ...(stdout.trim() ? stdout.replace(/\n$/, "").split("\n").map((raw) => ({ raw, err: false })) : []),
+    ...(stderr.trim() ? stderr.replace(/\n$/, "").split("\n").map((raw) => ({ raw, err: true })) : []),
+  ];
+  let widest = 20;
+  for (let i = 0; i < rows.length && i < 3000; i++) widest = Math.max(widest, rows[i].raw.length);
+  const id = `term-pop-${call.id}`;
+  const cmd = commandLines(command, t, ctx, `pop-cmd:${call.id}`);
+  return v_flex().id("term-pop").h(h).w_full().rounded(12).border(1).border_color(t.border).bg(t.background).overflow_hidden()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(h_flex().h(40).px(12).gap(10).items_center().flex_none().bg(alpha(t.foreground, 0.03)).border_b(1).border_color(t.border)
+      .child(h_flex().gap(6).items_center().flex_none().children(["#FF5F57", "#FEBC2E", "#28C840"].map((color) => div().size(11).flex_none().rounded(6).bg(color))))
+      .child(div().flex_1().min_w(0).truncate().text_size(14).font_semibold().child(masked(String(input.description || command.split("\n")[0] || "셸"))))
+      .when(code != null, (e) => e.child(chip(`exit ${code}`, t, code === 0 ? t.ansi2 : t.del)))
+      .child(chip(`${fmtInt(rows.length)}줄`, t))
+      .child(button("term-pop-close", "", (_e, cx) => onClose(cx), t, { iconName: "x", quiet: true, tip: "닫기 (Esc)" })))
+    .child(div().id("term-pop-cmd").flex_none().max_h(Math.round(h * 0.25)).overflow_y_scroll().px(14).py(10).bg(alpha(t.accent, 0.07)).border_b(1).border_color(t.border)
+      .child(cmd.el))
+    .child(rows.length
+      ? div().flex_1().min_h(0).relative().font_family(t.mono).text_size(12)
+        .child(div().id(`${id}-x`).size_full().overflow_scroll()
+          .child(div().h_full().min_w(Math.max(600, widest * 7.4 + 60)).w_full().child(v_virtual_list(id, rows.length, LINE_H, (i) => String(i), (range) =>
+            Array.from({ length: range.end - range.start }, (_, k) => outputLine(ansiLine(rows[range.start + k].raw), t, rows[range.start + k].err))).size_full().py(6))))
+        .child(Scrollbar.vertical(id).absolute().inset_0())
+        .child(Scrollbar.horizontal(`${id}-x`).absolute().inset_0())
+      : div().flex_1().p(14).text_size(12).text_color(t.dim).child(call.result ? "출력 없음" : "실행 중…"));
 }
 
 // Commands are read whole: their tokens wrap (paths and pipes break between tokens).
@@ -147,6 +197,10 @@ export function renderShell(call, ctx, t) {
   const cmd = commandLines(command, t, ctx, `cmd:${call.id}`);
   const stdout = x.stdout ?? (x.stderr == null ? call.result?.text : "") ?? "";
   const stderr = x.stderr ?? "";
+  const total = lineCount(stdout) + lineCount(stderr);
+  const foldable = Boolean(ctx.compact) && total > OUT_PEEK;
+  const foldKey = `ovout:${call.id}`;
+  const folded = foldable && !ctx.ui(foldKey, false);
   const chips = [
     input.run_in_background || x.bg ? chip(`백그라운드${x.bg ? ` · ${x.bg}` : ""}`, t, t.ansi6) : null,
     input.timeout ? chip(`timeout ${Math.round(input.timeout / 1000)}s`, t) : null,
@@ -176,10 +230,13 @@ export function renderShell(call, ctx, t) {
       .child(v_flex().w_full().px(12).py(10).gap(6).rounded(8).border(1).border_color(BOX_BORDER).bg(alpha(t.chrome ?? t.background, 0.9))
         .child(h_flex().gap(8).items_center().child(sectionLabel("출력", t.muted))
           .when(code != null, (e) => e.child(chip(`exit ${code}`, t, code === 0 ? t.ansi2 : t.del))))
-        .when(Boolean(stdout.trim()), (e) => e.child(outputBlock(stdout, ctx, t, `out:${call.id}`)))
-        .when(Boolean(stderr.trim()), (e) => e.child(v_flex().gap(4)
-          .child(div().text_size(11).text_color(alpha(t.del, 0.9)).child("stderr"))
-          .child(outputBlock(stderr, ctx, t, `err:${call.id}`, true))))
+        .when(!folded, (e) => e
+          .when(Boolean(stdout.trim()), (e) => e.child(outputBlock(stdout, ctx, t, `out:${call.id}`)))
+          .when(Boolean(stderr.trim()), (e) => e.child(v_flex().gap(4)
+            .child(div().text_size(11).text_color(alpha(t.del, 0.9)).child("stderr"))
+            .child(outputBlock(stderr, ctx, t, `err:${call.id}`, true)))))
+        .when(folded, (e) => e.child(div().w_full().truncate().font_family(t.mono).text_size(12).text_color(t.muted).child(lastLine(stdout) || lastLine(stderr))))
+        .when(foldable, (e) => e.child(outputActs(call, ctx, t, foldKey, !folded, total)))
         .when(!stdout.trim() && !stderr.trim() && Boolean(call.result), (e) => e.child(div().text_size(12).text_color(t.dim).child(x.noOutput ? "출력이 없는 명령이에요" : "출력 없음")))
         .when(!call.result && ctx.status === "running", (e) => e.child(h_flex().gap(6).items_center().text_size(12).text_color(t.working)
           .child(icon("spinner", 12, t.working).spin(900)).child("실행 중…")))));

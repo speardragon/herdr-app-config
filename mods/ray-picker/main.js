@@ -278,7 +278,7 @@ export default class Picker extends View {
         else if (k === "d" && e.modifiers.control) {
           if (sel?.kind === "ctx") {
             this.close();
-            run("tab.close", { id: sel.ctx.id });
+            openOverlay({ mod: "ray-close", kind: "dialog", width: 440, height: 190, props: { kind: "tab", tab: sel.ctx.id } });
           }
         } else return;
         cx.stop_propagation();

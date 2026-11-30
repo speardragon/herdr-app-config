@@ -50,13 +50,15 @@ export function kidStatus(k, listed) {
 }
 
 // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
-export function tree(all, addr, before = []) {
-  const kids = all.filter((k) => k.parent === addr && k.state === "live");
+// `mates`: Map address -> terminals listed right after it, at its level (the
+// other panes of a kept sub-agent's tab: one tab, split).
+export function tree(all, addr, before = [], mates = null) {
+  const kids = all.filter((k) => k.parent === addr && k.state === "live").flatMap((k) => [k, ...(mates?.get(k.address) ?? [])]);
   return kids.flatMap((k, i) => {
     const last = i === kids.length - 1;
     return [
       { t: k, lines: [...before, last ? "└" : "├"] },
-      ...tree(all, k.address, [...before, last ? "" : "│"]),
+      ...tree(all, k.address, [...before, last ? "" : "│"], mates),
     ];
   });
 }

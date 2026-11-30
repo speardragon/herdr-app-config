@@ -28,13 +28,29 @@ async function getTerminal(address) {
   }
 }
 
-async function listTerminals() {
-  const out = await hcCall(["ls", "--json"]);
+function parseTerminals(out, what) {
   try {
     return JSON.parse(out).terminals ?? [];
   } catch {
-    throw new Error("hc ls did not print JSON.");
+    throw new Error(`${what} did not print JSON.`);
   }
+}
+
+async function listTerminals() {
+  const out = await hcCall(["ls", "--json"]);
+  return parseTerminals(out, "hc ls");
+}
+
+// `hc ls --json` carries no labels, so flock bot/worker terminals (hidden Claude Code
+// terminals the flock system runs, never a restart target) need their own queries.
+async function listFlockAddresses() {
+  const bot = await hcCall(["ls", "--label", "flock.role=bot", "--json"]);
+  const worker = await hcCall(["ls", "--label", "flock.role=worker", "--json"]);
+  const addresses = [
+    ...parseTerminals(bot, "hc ls --label flock.role=bot"),
+    ...parseTerminals(worker, "hc ls --label flock.role=worker"),
+  ].map((t) => t.address);
+  return [...new Set(addresses)];
 }
 
 // `cx` must be the AsyncContext of the task that runs the restart.
@@ -43,6 +59,7 @@ export function herdrOps(cx, report) {
     home: home(),
     getTerminal,
     listTerminals,
+    listFlockAddresses,
     // The visible screen only (hc read defaults to --lines 0).
     readScreen: (address) => hcCall(["read", address]),
     keys: (address, keys) => hcCall(["keys", address, ...keys]),

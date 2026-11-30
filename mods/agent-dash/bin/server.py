@@ -27,6 +27,12 @@ from urllib.parse import parse_qs, urlparse
 BIN = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BIN)
 
+# Started by `hc run`, the server gets herdr-core's PATH, which can be bare
+# (/usr/bin:/bin...) and then has no `hc`: the agent list comes back empty.
+_EXTRA = [os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/bin", os.path.expanduser("~/.cargo/bin")]
+os.environ["PATH"] = os.pathsep.join([*os.environ.get("PATH", "").split(os.pathsep), *(d for d in _EXTRA if os.path.isdir(d))])
+
+import cc_subs  # noqa: E402
 import me  # noqa: E402
 import transcript  # noqa: E402
 import tx_claude  # noqa: E402
@@ -245,12 +251,39 @@ class Agents:
                 "exit_code": full.get("exit_code"),
                 "reason": full.get("reason"),
             })
+        agents += self.cc_agents(agents)
         known = {a["address"] for a in agents}
         self.finished = {k: v for k, v in self.finished.items() if k in known}
         # A finished or plain terminal whose parent is gone has no place in the tree.
         agents = [a for a in agents if not a["sub"] or a["parent"] in known or (a["state"] == "live" and a["app"])]
         rank = {a: i for i, a in enumerate(order)}
         return sorted(agents, key=lambda a: rank.get(a["address"], 10_000))
+
+
+    def cc_agents(self, agents):
+        """Claude Code's own sub-agents (its Agent tool), as sub-agents of their agent (lib/tree.js ccNode)."""
+        mine = [a for a in agents if a["provider"] == "claude" and a["state"] == "live" and "/" not in a["address"]]
+        try:
+            found = cc_subs.subs([(a["address"], a.get("pid")) for a in mine])
+        except Exception:
+            return []
+        by = {a["address"]: a for a in mine}
+        out = []
+        for parent, subs in found.items():
+            p = by[parent]
+            for s in subs:
+                live = s["status"] == "running"
+                out.append({
+                    "address": f"cc~{s['id']}", "title": s["name"], "app": "claude-code", "provider": "claude",
+                    "status": "working" if live else "ended", "space": p.get("space"), "tab": p.get("tab"), "pane": None,
+                    "machine": p.get("machine"), "cwd": p.get("cwd"), "branch": p.get("branch"), "pid": None, "msg": None,
+                    "status_ms": None, "created_ms": s.get("started") or None, "turn": None, "parent": parent, "sub": True,
+                    "state": "live" if live else "ended", "name": s["name"], "program": "claude", "task": None,
+                    "command": " · ".join(x for x in (s.get("kind"), s.get("model")) if x),
+                    "finished_ms": s.get("ended"), "exit_code": 1 if s["status"] == "failed" else None if live else 0, "reason": None,
+                    "cc": {"id": s["id"], "file": s["file"], "kind": s.get("kind"), "model": s.get("model")},
+                })
+        return out
 
 
 class Sessions:
@@ -407,6 +440,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.json({"error": "unknown"}, 404)
 
     def session(self, agent, q):
+        cc = agent.get("cc")
+        if cc and cc.get("file") and os.path.isfile(cc["file"]):
+            out = io.StringIO()
+            offset = int(q.get("offset", "0") or 0)
+            if q.get("file", "-") != cc["file"]:
+                transcript.write({"k": "file", "path": cc["file"], "session": os.path.basename(cc["file"])[:-6]}, out)
+                offset = 0
+            transcript.read("claude", cc["file"], offset, BUDGET, out, SESSIONS.track(agent["address"]))
+            with SESSIONS.lock:
+                SESSIONS.files[agent["address"]] = cc["file"]
+            return self.reply(200, out.getvalue(), "application/x-ndjson; charset=utf-8")
         if agent["address"].count("/") or not agent.get("provider"):
             return self.reply(200, '{"k":"missing"}\n{"k":"end","offset":0,"size":0,"more":false}\n', "application/x-ndjson")
         if not agent.get("pid"):

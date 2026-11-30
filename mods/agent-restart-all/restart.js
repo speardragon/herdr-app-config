@@ -85,10 +85,14 @@ export async function restartAgent(address, ops) {
 // Restart All. `terminals` is what `hc ls --json` lists: {address, agent, state, status}.
 // Only local, live, idle or done Claude and Codex terminals are targets; the rest are
 // counted. restartAgent runs every check again on each target before it sends a key.
-export function planAll(terminals) {
+// `flockAddresses` are flock bot/worker terminals (labeled, listed separately since
+// `hc ls --json` carries no labels): they are never a restart target.
+export function planAll(terminals, flockAddresses = []) {
+  const flock = new Set(flockAddresses);
   const list = Array.isArray(terminals) ? terminals : [];
   const targets = list
     .filter((t) => typeof t?.address === "string" && !t.address.includes("/"))
+    .filter((t) => !flock.has(t.address))
     .filter((t) => t.state === "live" && READY.has(t.status) && agentFor(t.agent))
     .map((t) => ({ address: t.address, label: agentFor(t.agent).label, where: t.where ?? "" }));
   return { targets, skipped: list.length - targets.length };

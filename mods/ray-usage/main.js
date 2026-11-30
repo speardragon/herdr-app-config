@@ -10,7 +10,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay } from "herdr";
+import { theme, props, shared, setShared, openOverlay, run } from "herdr";
 import { readAll } from "./sources.js";
 import { panel, heightOf, labelOf, when, brand, WIDTH } from "./panel.js";
 import { tr } from "./i18n/i18n.js";
@@ -22,6 +22,9 @@ const AT_KEY = "ray.usage.at";
 const CHIP_KEY = "ray.usage.chip";
 const CHIP_DEFAULT = { claude: true, codex: true };
 const ROOMY = 2; // more providers than this in the chip: icons and percents only
+const PAD_X = 14;
+// The layout block the chip sits in, resized to the chip's width (props.block overrides).
+const BLOCK = props()?.block ?? "usage";
 
 const inChip = (id) => ({ ...CHIP_DEFAULT, ...(shared(CHIP_KEY) ?? {}) })[id] === true;
 
@@ -86,6 +89,16 @@ export default class Usage extends View {
     });
   }
 
+  // The block's width follows what the chip shows: layout px are fixed, so the
+  // chip asks for its own width whenever its contents change size.
+  fit(width) {
+    if (!this.providers.length) return; // nothing read yet: keeps the layout's width
+    const px = Math.ceil(width) + PAD_X * 2;
+    if (Math.abs(px - (this.fitPx ?? 0)) <= 1) return;
+    this.fitPx = px;
+    run("layout.resize", { id: BLOCK, px });
+  }
+
   level(t, used) {
     if (used === null) return t.dim;
     if (used >= 80) return t.blocked;
@@ -126,8 +139,7 @@ export default class Usage extends View {
     return h_flex()
       .id("usage")
       .size_full()
-      .px(14)
-      .gap(16)
+      .px(PAD_X)
       .items_center()
       .justify_end()
       .bg(t.chrome)
@@ -140,7 +152,13 @@ export default class Usage extends View {
         .tooltip(limited.flatMap((p) => p.rows.map((r) => `${p.name} ${describe(r)}`)).join("\n") || tr("Usage"))
         .on_mouse_down("left", (e) => { this.pressedAt = e.position; })
         .on_click(() => this.open()))
-      .children(limited.map((p) => (limited.length > ROOMY ? this.compact(t, p) : this.chip(t, p))))
-      .when(this.providers.length > 0 && !limited.length, (el) => el.child(div().child(tr("Usage"))));
+      .child(h_flex()
+        .id("usage-fit")
+        .flex_none()
+        .gap(16)
+        .items_center()
+        .on_size_change(({ width }) => this.fit(width))
+        .children(limited.map((p) => (limited.length > ROOMY ? this.compact(t, p) : this.chip(t, p))))
+        .when(this.providers.length > 0 && !limited.length, (el) => el.child(div().child(tr("Usage")))));
   }
 }

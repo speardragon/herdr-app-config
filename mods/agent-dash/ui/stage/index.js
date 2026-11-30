@@ -130,7 +130,8 @@ export function stageView(call, ctx, t) {
     .child(header(call, ctx, t))
     .when(Boolean(ctx.started?.length), (e) => e.child(startedRow(ctx, t)))
     .child(body)
-    .child(rawSection(call, ctx, t));
+    // 개요 cards (ctx.compact) leave the raw section to the tool calls lens
+    .when(!ctx.compact, (e) => e.child(rawSection(call, ctx, t)));
 }
 
 export { segmented };

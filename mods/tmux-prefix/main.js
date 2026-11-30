@@ -8,7 +8,7 @@ const REPEAT_MS = 500;
 const BINDINGS = [
   ["%", "Split right", "pane.split", { direction: "right" }],
   ['"', "Split down", "pane.split", { direction: "down" }],
-  ["x", "Close pane", "pane.close"],
+  ["x", "Close pane", "tabs-big.close-pane"],
   ["n", "Next tab", "tab.next"],
   ["h", "Focus left", "pane.go", { direction: "left" }, true],
   ["j", "Focus down", "pane.go", { direction: "down" }, true],

@@ -16,7 +16,9 @@ import { spaces, machines, panes, agents, terminals, focused, run, openOverlay, 
 import { Git, where } from "./git.js";
 import { Machines } from "./machines.js";
 import { AgentTimes, SORTS, RANK, names, tree, kidStatus, statusMark } from "./agents.js";
-import { agentRow, subRow, termRow, tabBox, ROW_H } from "./agent-rows.js";
+import { agentRow, subRow, ccRow, termRow, tabBox, ROW_H } from "./agent-rows.js";
+import { CcSubs, withCc } from "./cc-subs.js";
+import { CcPopup } from "./cc-popup.js";
 import { colorMenu } from "./agent-color.js";
 import { SpaceMenu } from "./space-menu.js";
 import { LogoEditor } from "./logo-editor.js";
@@ -58,21 +60,37 @@ const NESTED_X = 36; // the same for a worktree space, drawn indented
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const load = (key, fallback) => JSON.parse(localStorage.getItem(key) ?? fallback);
 
+const DRAG_PX = 5; // a press moved less is a click
+const DRAG_MS = 20000; // a press held longer was let go where the list didn't hear
+
+// Each row with the block it is in: a space and the worktree spaces under it move as one.
+function blocks(rows) {
+  let id = null;
+  return rows.map((r, n) => {
+    if (!r.tree) id = r.w.id;
+    return { ...r, block: { id: id ?? r.w.id, first: !r.tree, last: !rows[n + 1]?.tree } };
+  });
+}
+
 export default class Sidebar extends View {
   init(_props, cx) {
     const p = props();
     if (p?.sortMenu || p?.colorMenu) return;
     if (p?.spaceMenu) { this.menu = new SpaceMenu(p.spaceMenu, cx); return; }
     if (p?.logo) { this.editor = new LogoEditor(p.logo, cx); return; }
+    if (p?.ccSub) { this.ccPopup = new CcPopup(p.ccSub, cx); return; }
     this.git = new Git();
     this.machines = new Machines();
     this.times = new AgentTimes();
+    this.cc = new CcSubs();
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
-    this.pressed = null;
-    this.over = null;
+    // The press that may become a drag: { kind: "space", id, fixed } or
+    // { kind: "tab", space, tab }, with at (where pressed), t (when), over
+    // (the space or tab under the pointer) and moved (it left its spot).
+    this.drag = null;
     this.hovered = null;
     this.foldedSpaces = new Set(load("spaces.folded", "[]"));
     this.foldedAgents = new Set();
@@ -91,6 +109,7 @@ export default class Sidebar extends View {
     const due = this.git.due(now, sp, panes(), (m) => m === this.tab);
     if (due.size) this.git.refresh(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
+    this.cc.tick(cx);
   }
 
   showMachine(name) {
@@ -146,31 +165,53 @@ export default class Sidebar extends View {
   // The agents, in the order shown: by space, then by the sort.
   // -> { bySpace: Map space id -> agents, listed: Map address -> status, all: terminals() }
   agentsBySpace(sp) {
-    const list = agents();
-    const all = terminals();
-    const listed = new Map(list.map((a) => [a.address, a.status]));
+    const every = terminals();
+    const all = every;
+    // A kept sub-agent (one given a pane) stays under its parent, where it was
+    // before the keep: it has no row of its own among the space's agents and terminals.
+    const paneOf = new Map(panes().filter((p) => p.terminal).map((p) => [p.terminal, p]));
+    const under = new Set(agents().flatMap((a) => tree(every, a.address).map((s) => s.t.address)));
+    const kept = new Map([...paneOf].filter(([addr]) => under.has(addr)));
+    // The other panes of a kept sub-agent's tab (splits made there) go with it:
+    // listed right after it, at its level.
+    const mates = new Map();
+    const claimed = new Set();
+    for (const [addr, pane] of [...kept]) {
+      if (claimed.has(pane.tab)) continue;
+      claimed.add(pane.tab);
+      const rest = [...paneOf].filter(([other, p]) => p.tab === pane.tab && !under.has(other)).map(([other]) => other);
+      if (!rest.length) continue;
+      mates.set(addr, every.filter((k) => rest.includes(k.address)));
+      for (const other of rest) kept.set(other, paneOf.get(other));
+    }
+    const mate = new Set([...mates.values()].flat().map((k) => k.address));
+    const list = agents().filter((a) => !kept.has(a.address));
+    const listed = new Map(agents().map((a) => [a.address, a.status]));
     const now = Date.now();
     this.times.track(list, now);
     this.times.hold(list);
-    const urgency = new Map(list.map((a) => [a.address, Math.max(this.times.rank(a), ...tree(all, a.address).map((s) => RANK[kidStatus(s.t, listed)] ?? 0))]));
+    const urgency = new Map(list.map((a) => [a.address, Math.max(this.times.rank(a), ...tree(all, a.address, [], mates).map((s) => RANK[kidStatus(s.t, listed)] ?? 0))]));
     const byPriority = sortOf().id === "priority";
     const order = (x, y) => (byPriority ? urgency.get(y.address) - urgency.get(x.address) || this.times.since(y) - this.times.since(x) || y.seq - x.seq : 0);
     // Agents of one tab stay together, where the first of them sorts.
     const together = (arr) => [...new Set(arr.map((a) => a.tab))].flatMap((tab) => arr.filter((a) => a.tab === tab));
-    const bySpace = new Map(sp.map((s) => [s.id, together(list.filter((a) => a.space === s.id).sort(order))]));
+    // Tab order: as the tab bar has them (a row dragged here moves its tab there).
+    const tabAt = new Map(sp.flatMap((s) => (s.tabs ?? []).map((x, n) => [x.id, n])));
+    const inOrder = (arr) => (byPriority ? arr.sort(order) : arr.sort((x, y) => (tabAt.get(x.tab) ?? 0) - (tabAt.get(y.tab) ?? 0)));
+    const bySpace = new Map(sp.map((s) => [s.id, together(inOrder(list.filter((a) => a.space === s.id)))]));
     const placed = new Set([...bySpace.values()].flat().map((a) => a.address));
     setAgentOrder([...[...bySpace.values()].flat(), ...list.filter((a) => !placed.has(a.address))].map((a) => a.address));
     // The terminals that run no agent, by space, in pane order.
     const taken = new Set(list.map((a) => a.pane));
-    const ps = panes().filter((p) => p.terminal && !p.program?.agent && !taken.has(p.pane));
+    const ps = panes().filter((p) => p.terminal && !p.program?.agent && !taken.has(p.pane) && !kept.has(p.terminal));
     const terms = new Map(sp.map((s) => {
       const tabs = new Set((s.tabs ?? []).map((x) => x.id));
       return [s.id, ps.filter((p) => tabs.has(p.tab))];
     }));
     // Working, but only at what it left running: the reply is over and a
     // background shell goes on ("1 shell still running", the agent's own word).
-    const bg = new Set(all.filter((k) => /^\d+ shells? still running$/.test(k.report?.msg ?? "")).map((k) => k.address));
-    return { bySpace, terms, bg, listed, all, now, labels: names(list, sp.flatMap((s) => s.tabs ?? [])) };
+    const bg = new Set(every.filter((k) => /^\d+ shells? still running$/.test(k.report?.msg ?? "")).map((k) => k.address));
+    return { bySpace, terms, bg, kept, mates, mate, listed, all, now, labels: names(list, sp.flatMap((s) => s.tabs ?? [])) };
   }
 
   sortMenu(t) {
@@ -249,7 +290,7 @@ export default class Sidebar extends View {
     return h_flex().id(`space-fold-${w.id}`).flex_none().h(22).px(3).gap(4).items_center().rounded(5).text_size(12.5).text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_down("left", (_e, cx) => { this.drag = null; cx.stop_propagation(); })
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.toggleSpace(w.id);
@@ -261,32 +302,65 @@ export default class Sidebar extends View {
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).flex_none());
   }
 
+  // A press on a space's line or a tab's rows. Ids, not places in the list:
+  // the list can change under a held press.
+  press(drag, e) {
+    this.drag = { ...drag, at: e.position, t: Date.now(), over: drag.id ?? drag.tab, moved: false };
+    this.fresh = true;
+  }
+
+  // The press still held, or null. One let go where the list can't hear it
+  // (outside the sidebar) is forgotten rather than finished by a later click.
+  held(kind) {
+    const d = this.drag;
+    if (d && Date.now() - d.t > DRAG_MS) this.drag = null;
+    return this.drag?.kind === kind ? this.drag : null;
+  }
+
+  // The pointer over `over` while pressed. Only a real move (DRAG_PX) starts a
+  // drag: a click that slips onto the next row isn't one.
+  dragOver(d, over, e, cx) {
+    if (!d.moved && Math.hypot(e.position.x - d.at.x, e.position.y - d.at.y) < DRAG_PX) return;
+    if (d.moved && d.over === over) return;
+    d.moved = true;
+    d.over = over;
+    cx.notify();
+  }
+
   release(ag, cx) {
-    const from = this.pressed;
-    const over = this.over;
-    this.pressed = null;
-    this.over = null;
-    const source = from === null ? null : spaces()[from];
+    const d = this.held("space") ?? this.held("tab");
+    this.drag = null;
+    if (!d) return;
+    cx.notify();
+    const all = spaces();
+    // A tab's rows dropped on another tab's (tabGroup): the tab goes there in the tab bar.
+    if (d.kind === "tab") {
+      const index = (all.find((s) => s.id === d.space)?.tabs ?? []).findIndex((x) => x.id === d.over);
+      if (d.moved && d.over !== d.tab && index >= 0) run("tab.move", { id: d.tab, index: index + 1 });
+      return;
+    }
+    const source = all.find((s) => s.id === d.id);
     if (!source) return;
-    if (over !== null && over !== from) run("space.move", { id: source.id, index: over + 1 });
+    // Once dragged it is never a click: let go on its own spot, nothing happens.
+    if (d.moved) {
+      const index = d.over === d.id ? -1 : all.findIndex((s) => s.id === d.over);
+      if (index >= 0) run("space.move", { id: source.id, index: index + 1 });
+    }
     // A click folds or unfolds the space's agents; a space with none to
     // fold is gone to instead (its agents' rows are how you go to one).
-    else if (over === from && (ag.bySpace.get(source.id) ?? []).length > 0) this.toggleSpace(source.id);
-    else if (over === from) run("space.select", { id: source.id });
-    cx.notify();
+    else if ((ag.bySpace.get(source.id) ?? []).length > 0) this.toggleSpace(source.id);
+    else run("space.select", { id: source.id });
   }
 
   // A space's own line. Pressing it starts a drag (see spaceGroup, which takes
   // the drop); right-click opens its menu.
-  spaceRow({ w, i, g, tree: nested }, t, mine, terms) {
+  spaceRow({ w, g, tree: nested }, t, mine, terms) {
     const on = w.active;
     return v_flex().id(`space-${w.id}`).px(8).h(nested ? 28 : 32).flex_none().justify_center().rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_mouse_down("left", () => {
-        this.pressed = i;
-        this.over = i;
-      })
+      // A worktree's line stays under its repo: pressed for the click, never dragged.
+      .on_mouse_down("left", (e) => this.press({ kind: "space", id: w.id, fixed: nested }, e))
       // A popup is as tall as its items; height is only the most.
       .on_mouse_down("right", () => openOverlay({ mod: "ray-sidebar", kind: "popup", width: 200, height: 300, props: { spaceMenu: w.id } }))
       .child(h_flex().gap(9).items_center()
@@ -306,47 +380,77 @@ export default class Sidebar extends View {
     const of = (tab) => groups.find((g) => g.tab === tab) ?? groups[groups.push({ tab, agents: [], terms: [] }) - 1];
     for (const a of mine) of(a.tab).agents.push(a);
     for (const p of terms) of(p.tab).terms.push(p);
+    const byTab = sortOf().id !== "priority";
+    const tabAt = (tab) => (r.w.tabs ?? []).findIndex((c) => c.id === tab);
+    if (byTab) groups.sort((a, b) => tabAt(a.tab) - tabAt(b.tab));
     return groups.flatMap((g, n) => {
       const last = n === groups.length - 1;
       const boxed = g.agents.length + g.terms.length > 1;
       const rows = [];
       g.agents.forEach((a, k) => {
         const end = last && k === g.agents.length - 1 && !g.terms.length;
-        const subs = tree(ag.all, a.address);
+        const subs = withCc(tree(ag.all, a.address, [], ag.mates), this.cc.of(a.address), (addr) => this.cc.of(addr), a.address);
         rows.push({ h: ROW_H.agent, el: agentRow(this, t, a, { x, boxed, last: end, bg: ag.bg.has(a.address), name: ag.labels.get(a.address), subs, listed: ag.listed, since: this.times.since(a), now: ag.now }) });
         if (this.foldedAgents.has(a.address)) return;
-        for (const s of subs) rows.push({ h: ROW_H.sub, el: subRow(t, s, { x, boxed, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address) }) });
+        for (const s of subs) rows.push(s.cc ? { h: ROW_H.sub, el: ccRow(this, t, s, { x, boxed, through: !end, pane: a.pane, program: a.program }) } : { h: ROW_H.sub, el: subRow(this, t, s, { x, boxed, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address), pane: ag.kept.get(s.t.address), mate: ag.mate.has(s.t.address) }) });
       });
       g.terms.forEach((p, k) => rows.push({ h: ROW_H.term, el: termRow(t, p, { x, boxed, last: last && k === g.terms.length - 1 }) }));
-      return boxed ? [tabBox(t, x, `${r.w.id}-${g.tab}`, rows, last)] : rows.map((row) => row.el);
+      const els = boxed ? [tabBox(t, x, `${r.w.id}-${g.tab}`, rows, last)] : rows.map((row) => row.el);
+      // Sorted by state, the order isn't one to rearrange.
+      return byTab ? [this.tabGroup(t, r.w, g.tab, tabAt, els)] : els;
     });
+  }
+
+  // One tab's rows, as the thing dragged: pressed and let go over another
+  // tab's rows of the same space, its tab moves there (release()). The dragged
+  // rows are dimmed; a line shows the side it lands on.
+  tabGroup(t, w, tab, tabAt, els) {
+    const d = this.held("tab");
+    const moving = Boolean(d) && d.moved && d.space === w.id && Boolean(d.over) && d.over !== d.tab;
+    return v_flex().relative().id(`tab-group-${w.id}-${tab}`).flex_none()
+      .when(moving && d.tab === tab, (el) => el.opacity(0.45))
+      .when(moving && d.over === tab, (el) => el.child(
+        div().absolute().left(24).right(0).h(2).rounded(1).bg(t.accent)
+          .when(tabAt(d.tab) < tabAt(tab), (line) => line.bottom(-1))
+          .when(tabAt(d.tab) > tabAt(tab), (line) => line.top(-1)),
+      ))
+      .on_mouse_down("left", (e) => this.press({ kind: "tab", space: w.id, tab }, e))
+      .on_mouse_move((e, cx) => {
+        const drag = this.held("tab");
+        if (drag) this.dragOver(drag, drag.space === w.id ? tab : null, e, cx);
+      })
+      .children(els);
   }
 
   // A space with its agents, as one block: a space dragged by its line is
   // dropped anywhere on another space's block (its agents' rows too) and goes
   // there with its agents (the drop itself: release()). While dragged the whole block is dimmed, and a line
   // on the block under the pointer shows which side it will land on.
+  // r.block: { id: the space whose block this row is in (a worktree's: its
+  // repo's), first, last: this row opens / ends that block }.
   spaceGroup(r, t, ag, first, shown) {
-    const { w, i } = r;
+    const { w, block } = r;
     const mine = ag.bySpace.get(w.id) ?? [];
     const terms = ag.terms.get(w.id) ?? [];
-    const dragging = this.pressed !== null && this.over !== this.pressed;
+    const d = this.held("space");
+    const dragging = Boolean(d) && d.moved && Boolean(d.over) && d.over !== d.id;
+    const at = (id) => spaces().findIndex((s) => s.id === id);
+    const down = dragging && at(d.id) < at(d.over);
     return v_flex().relative().id(`group-${w.id}`).flex_none()
       .when(!first && !r.tree, (el) => el.mt(8))
-      .when(dragging && this.pressed === i, (el) => el.opacity(0.45))
-      .when(dragging && this.over === i, (el) => el.child(
+      .when(dragging && block.id === d.id, (el) => el.opacity(0.45))
+      // Below the whole block going down, above it going up: where it will land.
+      .when(dragging && block.id === d.over && (down ? block.last : block.first), (el) => el.child(
         div().absolute().left(0).right(0).h(2).rounded(1).bg(t.accent)
-          .when(this.pressed < i, (line) => line.bottom(-3))
-          .when(this.pressed > i, (line) => line.top(-3)),
+          .when(down, (line) => line.bottom(-3))
+          // The list clips what is above its first row: there the line goes inside.
+          .when(!down, (line) => line.top(first ? 0 : -3)),
       ))
-      .on_mouse_move((_e, cx) => {
-        if (this.pressed === null) return;
-        const source = spaces()[this.pressed];
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? i : null;
-        if (this.over !== over) {
-          this.over = over;
-          cx.notify();
-        }
+      .on_mouse_move((e, cx) => {
+        const drag = this.held("space");
+        if (!drag || drag.fixed) return;
+        const source = spaces().find((s) => s.id === drag.id);
+        this.dragOver(drag, source && (source.machine ?? null) === (w.machine ?? null) ? block.id : null, e, cx);
       })
       .child(this.spaceRow(r, t, mine, terms))
       .children(this.agentRows(r, t, ag, mine, terms, shown));
@@ -384,6 +488,7 @@ export default class Sidebar extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.colorMenu) return colorMenu(t, props().colorMenu);
     if (this.menu) return this.menu.render(t);
+    if (this.ccPopup) return this.ccPopup.render(t);
     if (this.editor) return this.editor.render(t, fillOf(t, this.editor.id));
     const sp = spaces();
     this.assignColors(sp);
@@ -420,9 +525,16 @@ export default class Sidebar extends View {
         // click. Handled here, once, and not on each block: which of two
         // nested elements hears the release first isn't something to rely on.
         .on_mouse_up("left", (_e, cx) => this.release(ag, cx))
+        // A press that starts no drag (the gap, New space) ends one left over;
+        // so does a press outside the list.
+        .on_mouse_down("left", () => {
+          if (!this.fresh) this.drag = null;
+          this.fresh = false;
+        })
+        .on_mouse_down_out(() => { this.drag = null; })
         .when(Boolean(state), (el) => el.child(state))
         .when(loading && !rows.length, (el) => el.child(div().h(28).flex_none().px(8).text_size(14).text_color(t.dim).child(tr("Loading…"))))
-        .children(rows.map((r, n) => this.spaceGroup(r, t, ag, n === 0, shown)))
+        .children(blocks(rows).map((r, n) => this.spaceGroup(r, t, ag, n === 0, shown)))
         .when(!state, (el) => el.child(h_flex().id("space-new").h(30).flex_none().mt(8).px(8).gap(11).items_center().rounded(8)
           .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new", m ? { machine: m } : {}))

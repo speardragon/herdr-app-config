@@ -63,9 +63,39 @@ function subNode(term) {
   };
 }
 
+/** The dashboard's address for a Claude Code sub-agent: no "/" (read as remote) or ":" (split by commands). */
+export const ccAddress = (id) => `cc~${id}`;
+
+/** A Claude Code sub-agent (its Agent tool, data/reader.js ccSubAgents) as a sub-agent node:
+ *  it runs inside its parent's process, so it has no terminal; `cc.file` is its transcript. */
+export function ccNode(parent, s) {
+  const live = s.status === "running";
+  return {
+    address: ccAddress(s.id),
+    sub: true,
+    state: live ? "live" : "ended",
+    status: live ? "working" : "ended",
+    app: "claude-code",
+    program: knownProgram("claude"),
+    title: s.name,
+    name: s.name,
+    task: null,
+    command: [s.kind, s.model].filter(Boolean).join(" · "),
+    parent,
+    created: s.started || null,
+    finished: s.ended ?? null,
+    exit: s.status === "failed" ? 1 : live ? null : 0,
+    reason: null,
+    pinned: false,
+    isAgent: true,
+    cc: { id: s.id, file: s.file, kind: s.kind ?? null, model: s.model ?? null },
+  };
+}
+
 /** {nodes, kids, roots}: every agent and sub-agent by address, each one's children, and the
- *  agents with no (known) parent. `ended` are finished terminals (hc ls --all + hc get). */
-export function buildRoster(agentList, liveTerms, ended = [], now = Date.now()) {
+ *  agents with no (known) parent. `ended` are finished terminals (hc ls --all + hc get).
+ *  `cc`: Claude Code's own sub-agents by their agent's address. */
+export function buildRoster(agentList, liveTerms, ended = [], now = Date.now(), cc = {}) {
   const terms = Object.fromEntries(liveTerms.map((x) => [x.address, x]));
   const listed = new Set(agentList.map((a) => a.address));
   const raw = {};
@@ -75,6 +105,7 @@ export function buildRoster(agentList, liveTerms, ended = [], now = Date.now()) 
     if (term.state !== "live" && now - (term.finished_ms ?? 0) > ENDED_SHOWN_MS) continue;
     raw[term.address] = subNode(term);
   }
+  for (const [parent, list] of Object.entries(cc)) for (const s of list ?? []) raw[ccAddress(s.id)] = ccNode(parent, s);
   // A parent that is gone: an agent keeps its place as a root, anything else drops out.
   const known = (addr) => Boolean(addr && raw[addr]);
   const kept = Object.values(raw).filter((n) => !n.sub || known(n.parent) || (n.state === "live" && n.isAgent));

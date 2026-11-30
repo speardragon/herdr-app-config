@@ -1,7 +1,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
+import { spaces, panes, run, openOverlay, closeOverlay, focused, theme, window, shared, layout, settings, nextCommand, exec } from "herdr";
 import { tr } from "./i18n/i18n.js";
+
+// pbcopy reads UTF-8 only under a UTF-8 locale; exec has none.
+const copy = (text) => exec("sh", ["-c", 'LC_ALL=en_US.UTF-8 printf %s "$1" | pbcopy', "sh", text]);
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -51,9 +54,20 @@ export default class Tabs extends View {
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand(), toLow = command.startsWith("low-"), id = toLow ? command.slice(4) : command;
-        if (this.enabled.includes(id)) this.togglePanel(id, toLow);
+        if (command === "close-tab" || command === "close-pane") this.askClose(command === "close-tab" ? "tab" : "pane");
+        else if (this.enabled.includes(id)) this.togglePanel(id, toLow);
       }
     });
+  }
+
+  // The keys' close (keys.json: tabs-big.close-tab / close-pane): asks first, in
+  // ray-close. Pressed again, the dialog is replaced, not stacked.
+  askClose(kind, id) {
+    const f = focused();
+    const target = kind === "tab" ? { tab: id ?? f?.tab } : { pane: id ?? f?.pane };
+    if (!(target.tab ?? target.pane)) return;
+    if (this.closing) closeOverlay(this.closing);
+    this.closing = openOverlay({ mod: "ray-close", kind: "dialog", width: 440, height: 190, props: { kind, ...target } });
   }
 
   // What shows now: `top` and `bottom` are panel ids (null: that half is closed).
@@ -155,12 +169,15 @@ export default class Tabs extends View {
           if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "ray-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(c.active, el => el.child(div().id(`id-${c.id}`).flex_none().px(4).h(17).flex().items_center().rounded(4).bg(t.hover).text_size(12).text_color(t.muted)
+          .hover(s => s.text_color(t.foreground)).tooltip(tr("{id} (click to copy)", { id: c.id }))
+          .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); copy(c.id); }).child(c.id.slice(0, 6))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.askClose("tab", c.id); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -189,7 +206,6 @@ export default class Tabs extends View {
     };
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", tr("Files"), "mods/files/file.svg")))

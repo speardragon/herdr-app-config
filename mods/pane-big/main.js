@@ -10,7 +10,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home } from "herdr";
+import { panes, terminals, props, run, openOverlay, theme, home, exec } from "herdr";
 import { tr } from "./i18n/i18n.js";
 import { openUrl } from "./lib/github.js";
 import { peek, refresh } from "./devinfo.js";
@@ -24,6 +24,17 @@ const ISSUE_TITLE_PX = 140;
 function icon(p, size, color) {
   if (!p?.icon) return null;
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+}
+
+// pbcopy reads UTF-8 only under a UTF-8 locale; exec has none.
+const copy = (text) => exec("sh", ["-c", 'LC_ALL=en_US.UTF-8 printf %s "$1" | pbcopy', "sh", text]);
+
+// An id as a dim chip; a click copies `value`.
+function idChip(t, key, label, value, tip) {
+  return div().id(key).flex_none().px(5).h(18).flex().items_center().rounded(5).bg(t.hover).text_size(12).text_color(t.muted)
+    .cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(tr("{id} (click to copy)", { id: tip }))
+    .on_click((_e, cx) => { cx.stop_propagation(); copy(value); })
+    .child(label);
 }
 
 function folder(cwd) {
@@ -92,6 +103,12 @@ export default class Pane extends View {
     return panes().find((p) => p.pane === props()?.pane);
   }
 
+  kept(p) {
+    const all = terminals();
+    const up = all.find((k) => k.address === p.terminal)?.parent;
+    return Boolean(up) && all.some((k) => k.address === up && k.state === "live");
+  }
+
   button(t, id, icon, command, args) {
     return div()
       .id(id)
@@ -101,9 +118,11 @@ export default class Pane extends View {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        run(command, args);
+        // Closing asks first (ray-close).
+        if (command === "pane.close") openOverlay({ mod: "ray-close", kind: "dialog", width: 440, height: 190, props: { kind: "pane", pane: args.pane } });
+        else run(command, args);
       })
-      .child(svg(`mods/pane-big/${icon}.svg`).size(14));
+      .child(svg(icon.includes("/") ? icon : `mods/pane-big/${icon}.svg`).size(14));
   }
 
   render(cx) {
@@ -134,12 +153,15 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
+      .when(Boolean(p.terminal), (el) => el.child(idChip(t, `ph-id-${pane}`, p.terminal, p.terminal, `${p.terminal} · ${pane}`)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
       .children(this.info(t, p))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(12).font_semibold().text_color(t.blocked).child(tr("Needs you"))))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(this.hovered, el => el
+        // A kept sub-agent: park it (the pane goes, it keeps running under its parent).
+        .when(this.kept(p), el => el.child(this.button(t, `ph-b-${pane}`, "mods/workspace-chrome/layers.svg", "terminal.park", { terminal: p.terminal }).tooltip(tr("Park: take its pane away, it keeps running"))))
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))

@@ -43,7 +43,10 @@ export default class AgentRestartAll extends View {
 
   async load(cx) {
     try {
-      const plan = planAll(await this.ops(cx).listTerminals());
+      const ops = this.ops(cx);
+      // listFlockAddresses failing is surfaced like any other load error: no targets.
+      const flockAddresses = await ops.listFlockAddresses();
+      const plan = planAll(await ops.listTerminals(), flockAddresses);
       this.targets = plan.targets;
       this.skipped = plan.skipped;
       this.phase = plan.targets.length > 0 ? "confirm" : "empty";

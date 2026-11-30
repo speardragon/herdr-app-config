@@ -10,7 +10,7 @@ import {
   appHome, checking, closeOverlay, exec, hc, home, notify, openOverlay, props,
   readTextFile, run, setShared, shared, theme, writeTextFile,
 } from "herdr";
-import { applyChoice, atPrompt, isSessionId, plan, resumeCommand } from "./plan.js";
+import { applyChoice, atPrompt, isSessionId, plan, resumeCommand, withoutFlock } from "./plan.js";
 
 const SCAN_MS = 20_000;
 const KEY = "agent-revive.candidates";
@@ -32,6 +32,14 @@ async function getTerm(address) {
   } catch {
     return null;
   }
+}
+
+// flock.role=bot/worker 터미널 주소 — hc ls --json엔 라벨이 없어 따로 조회한다.
+async function listFlockAddresses() {
+  const bot = await hcJson(["ls", "--label", "flock.role=bot"]);
+  const worker = await hcJson(["ls", "--label", "flock.role=worker"]);
+  const addresses = [...(bot.terminals ?? []), ...(worker.terminals ?? [])].map((t) => t.address);
+  return [...new Set(addresses)];
 }
 
 // ~/.claude/sessions/<pid>.json은 Claude가 도는 동안만 있다. procStart로 재사용된 pid의 낡은 기록을 거른다.
@@ -132,7 +140,8 @@ export default class AgentRevive extends View {
   async scan() {
     const snapshot = await this.store.load();
     const list = (await hcJson(["ls"])).terminals ?? [];
-    const local = list.filter((t) => t.state === "live" && !t.address.includes("/"));
+    const flockAddresses = await listFlockAddresses();
+    const local = withoutFlock(list.filter((t) => t.state === "live" && !t.address.includes("/")), flockAddresses);
 
     const live = [];
     for (const t of local.filter((t) => t.agent === "claude-code")) {
@@ -143,8 +152,10 @@ export default class AgentRevive extends View {
       if (s) live.push({ address: t.address, ...s, shellPid: term.pid, where: t.where ?? "" });
     }
 
+    // 스냅샷에 남아 있던 플록 주소는 hc get을 걸러 조회조차 안 한다 — plan()이 "닫힌 터미널"과
+    // 같은 경로로 잊는다(아래 candidates에도 안 실림).
     const terms = {};
-    for (const address of Object.keys(snapshot)) {
+    for (const { address } of withoutFlock(Object.keys(snapshot).map((address) => ({ address })), flockAddresses)) {
       if (!live.some((a) => a.address === address)) terms[address] = await getTerm(address);
     }
 

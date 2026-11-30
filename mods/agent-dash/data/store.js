@@ -1,7 +1,7 @@
 // Sessions for herdr's agents: which transcript each one writes, read incrementally.
 // The view owns one store; every update replaces the session object it changes.
 
-import { syncTranscript } from "./reader.js";
+import { syncTranscript, readTranscript } from "./reader.js";
 import { emptySession, applyBatch, visibleCalls, changedFiles, sessionLinks, turnsOf, usageTotals } from "../lib/session.js";
 import { countKinds } from "../lib/tools.js";
 
@@ -92,6 +92,8 @@ export class SessionStore {
     const provider = providerOf(agent);
     if (!provider) return this.settle(address, blank(null, "unsupported"), cx);
     if (address.includes("/")) return this.settle(address, blank(provider, "remote"), cx);
+    // Claude Code's own sub-agent: no process of its own, its file is known (lib/tree.js ccNode)
+    if (agent.cc?.file) return this.readFile(address, provider, agent.cc.file, cx);
     const pid = terminal?.foreground?.pid ?? (agent.sub ? terminal?.pid : null);
     const cwd = terminal?.foreground?.cwd ?? terminal?.cwd ?? null;
     if (!pid) return this.settle(address, blank(provider, "nopid"), cx);
@@ -111,6 +113,20 @@ export class SessionStore {
       const next = applyBatch({ ...base, error: null }, fresh ? events.slice(1) : events, end);
       if (next !== prev) this.set(address, next);
       if (events.length || fresh || !prev?.loaded) cx.notify();
+      if (!end.more) return;
+    }
+  }
+
+  async readFile(address, provider, file, cx) {
+    for (let chunk = 0; chunk < MAX_CHUNKS; chunk++) {
+      const prev = this.get(address);
+      const current = prev && prev.file === file && !prev.note ? prev : emptySession(provider, { path: file, session: file.split("/").pop().replace(/\.jsonl$/, "") });
+      const { events, end } = await readTranscript({ provider, file, offset: current.offset });
+      if (!end) throw new Error("기록을 끝까지 읽지 못했어요");
+      const base = end.reset ? emptySession(provider, current) : current;
+      const next = applyBatch({ ...base, error: null }, events, end);
+      if (next !== prev) this.set(address, next);
+      if (events.length || !prev?.loaded) cx.notify();
       if (!end.more) return;
     }
   }
