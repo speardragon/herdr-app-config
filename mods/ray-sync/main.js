@@ -238,12 +238,12 @@ export default class RaySync extends View {
 
   bar(t) {
     const s = state();
-    if (!s.repo) return div().size_full();
+    if (!s.repo) return div().size_full().bg(t.chrome).border_t(1).border_color(t.border);
     const up = (s.files?.length ?? 0) + (s.ahead ?? 0);
     const down = s.behind ?? 0;
     const bad = Boolean(s.error || s.fetchError);
     const synced = up === 0 && down === 0 && !bad;
-    return h_flex().id("ray-sync-chip").size_full().px(8).gap(5).items_center().justify_center().text_size(12.5).cursor_pointer()
+    return h_flex().id("ray-sync-chip").size_full().px(8).gap(5).items_center().justify_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(13.5).cursor_pointer()
       .text_color(bad ? t.blocked : synced ? t.dim : t.foreground)
       .hover((st) => st.bg(t.hover))
       .tooltip(bad ? s.error || s.fetchError : synced ? tr("Config: in sync with GitHub") : tr("Config: {up} to push, {down} to pull (click to sync)", { up, down }))
