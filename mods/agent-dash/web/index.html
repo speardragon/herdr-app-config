@@ -10122,12 +10122,14 @@ const LIVE = {
 };
 
 // The mod opens this page with #t=<token>&agent=…&lens=…&call=…; keep the token, drop it from the URL.
+// Off this machine nothing hands a new tab the link again — the token stays with the origin there.
 function takeToken() {
   const params = new URLSearchParams(location.hash.slice(1));
   const token = params.get("t");
   try {
-    if (token) sessionStorage.setItem("agent-dash-token", token);
-    return token || sessionStorage.getItem("agent-dash-token");
+    const store = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? sessionStorage : localStorage;
+    if (token) store.setItem("agent-dash-token", token);
+    return token || store.getItem("agent-dash-token");
   } catch {
     return token;
   }
@@ -13415,7 +13417,11 @@ function oaNow(a) {
 // draws it (long output folded), with what the agent said next; an answer, as written.
 function oaDetail(a) {
   const { c, r, follow } = OA.pick ?? {};
-  const back = follow ? html`<span class="od-follow"><i></i>새 호출을 따라가는 중</span>` : html`<button class="btn ghost sm" data-action="oa-pick" data-agent="${a.id}" data-pick="">${icon("chevron-up", 12)} 최신으로</button>`;
+  const held = !STATE.follow;
+  const pinTo = held ? "고정 풀기 — 새 호출을 다시 따라가요 (f)" : "이 단계에 고정 — 새 호출이 생겨도 넘어가지 않아요 (f)";
+  const pin = html`<button class="btn ghost sm icon" data-action="oa-follow" data-agent="${a.id}" aria-pressed="${held}" aria-label="${pinTo}" title="${pinTo}">${icon("pin", 13)}</button>`;
+  const latest = follow ? "" : html`<button class="btn ghost sm" data-action="oa-pick" data-agent="${a.id}" data-pick="">${icon("chevron-up", 12)} 최신으로</button>`;
+  const back = html`${held ? html`<span class="od-follow">고정됨</span>` : follow ? html`<span class="od-follow"><i></i>새 호출을 따라가는 중</span>` : ""}${latest}${pin}`;
   const turnTo = OA.side ? "위아래로 나누기" : "좌우로 나누기";
   const split = html`<button class="btn ghost sm icon" data-action="oa-split" aria-label="${turnTo}" title="${turnTo}">${icon(OA.side ? "rows" : "columns", 13)}</button>`;
   if (r) {
@@ -15194,6 +15200,14 @@ function resetStageScroll() {
 
 // Smart follow: jump to a new call only if you were on the newest one.
 function onNewCall(call) {
+  // Overview: a new call takes the pane, whatever step was picked; held (follow off), the pane
+  // keeps the step it shows. DB is still the store from before this call.
+  const oaKey = `oa-sel:${call.agent}`;
+  if (STATE.follow) uiSet(oaKey, null);
+  else if (!uiGet(oaKey, null)) {
+    const shown = oaPicked(call.agent).c;
+    if (shown) uiSet(oaKey, `c:${shown.id}`);
+  }
   for (const key of ["all", call.agent]) {
     const list = (key === "all" ? DB.calls.filter((c) => !c.parent) : callsOf(key)).filter((c) => c.id !== call.id).sort((a, b) => b.ts - a.ts);
     const prevLatest = list[0]?.id;
@@ -15216,8 +15230,10 @@ function renderAll() {
   mount($("#proto-slot"), connBar());
   mount($("#top-slot"), topBar());
   const anchor = ovAnchor();
+  const lit = oaLit();
   mount($("#concept-slot"), conceptView());
   ovRestore(anchor);
+  oaReveal(lit);
   renderPalette();
   renderHelp();
   renderTermPop();
@@ -15243,6 +15259,29 @@ function ovRestore(anchor) {
   if (sc?.dataset.keepScroll !== anchor.key) return;
   const row = $$("[data-fold]", sc).find((el) => el.dataset.fold === anchor.fold);
   if (row) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - anchor.y;
+}
+
+// The highlighted step, while it is on screen. When a new call takes the highlight, its row is
+// brought into view too; scrolled away from the highlight, the list stays where it is.
+function oaLit() {
+  const sc = $('#lens .scroll[data-keep-scroll^="ov-"]');
+  const row = sc?.querySelector('.oa-row[aria-current="true"]');
+  if (!row) return null;
+  const box = sc.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  return r.bottom > box.top && r.top < box.bottom ? { key: sc.dataset.keepScroll, pick: row.dataset.pick } : null;
+}
+
+function oaReveal(lit) {
+  if (!lit) return;
+  const sc = $('#lens .scroll[data-keep-scroll^="ov-"]');
+  if (sc?.dataset.keepScroll !== lit.key) return;
+  const row = sc.querySelector('.oa-row[aria-current="true"]');
+  if (!row || row.dataset.pick === lit.pick) return;
+  const box = sc.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  if (r.top < box.top) sc.scrollTop -= box.top - r.top + 8;
+  else if (r.bottom > box.bottom) sc.scrollTop += r.bottom - box.bottom + 8;
 }
 
 function tickClocks() {
@@ -15346,6 +15385,13 @@ const ACTIONS = {
   "oa-pick": (el) => {
     // An empty pick goes back to following the newest call
     uiSet(`oa-sel:${el.dataset.agent}`, el.dataset.pick || null);
+    renderAll();
+  },
+  "oa-follow": (el) => {
+    STATE.follow = !STATE.follow;
+    const key = `oa-sel:${el.dataset.agent}`;
+    if (STATE.follow) uiSet(key, null);
+    else if (!uiGet(key, null) && OA.pick?.c) uiSet(key, `c:${OA.pick.c.id}`);
     renderAll();
   },
   "rail-open": () => {
@@ -15855,7 +15901,10 @@ document.addEventListener("keydown", (e) => {
     const ids = ["all", ...railOrder()];
     const i = ids.indexOf(STATE.scope);
     go({ concept: "A", scope: ids[(i + (key === "]" ? 1 : -1) + ids.length) % ids.length] });
-  } else if (key === "f") ACTIONS.follow();
+  } else if (key === "f") {
+    if (STATE.lens === "overview" && STATE.scope !== "all") ACTIONS["oa-follow"]({ dataset: { agent: STATE.scope } });
+    else ACTIONS.follow();
+  }
   else if (STATE.lens === "diffs" && STATE.concept === "A") {
     if (key === "n") stepFile(1);
     else if (key === "p") stepFile(-1);

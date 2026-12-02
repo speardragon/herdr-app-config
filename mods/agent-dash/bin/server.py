@@ -7,6 +7,10 @@ herdr's agents and their transcripts (the same events the mod reads).
 Listens on 127.0.0.1 only. Every /api request needs the token written to ../.web/token, and
 file contents are served only for files the agent's session changed. Exits after 30 minutes
 without requests; the mod starts it again when needed.
+
+Reaching it from another device goes through a proxy on this machine (e.g. `tailscale serve`).
+../.web/remote opts in: one Host value per line that the proxy sends. With it the token is
+kept across restarts and the server stays up when idle, so a link saved on a phone keeps working.
 """
 
 import base64
@@ -41,6 +45,7 @@ MOD = os.path.dirname(BIN)
 WEB = os.path.join(MOD, "web")
 LIB = os.path.join(MOD, "lib")
 STATE = os.path.join(MOD, ".web")
+REMOTE = os.path.join(STATE, "remote")
 BUDGET = 1_500_000
 IDLE_EXIT = 30 * 60
 AGENTS_TTL = 3.0
@@ -358,7 +363,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def host_ok(self):
         port = self.server.server_address[1]
-        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        host = self.headers.get("Host") or ""
+        return host in (f"127.0.0.1:{port}", f"localhost:{port}") or host.lower() in self.server.hosts
 
     def token_ok(self):
         return hmac.compare_digest(self.headers.get("X-Agent-Dash-Token", ""), self.server.token)
@@ -501,13 +507,35 @@ class Handler(BaseHTTPRequestHandler):
         return {"found": code == 0, "text": text if code == 0 else ""}
 
 
+class Server(ThreadingHTTPServer):
+    # http.server's backlog of 5 drops part of a page load: 17 modules at once, more behind a proxy
+    request_queue_size = 128
+
+
 def listen(start):
     for port in range(start, start + 20):
         try:
-            return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            return Server(("127.0.0.1", port), Handler)
         except OSError:
             continue
     raise SystemExit("no free port")
+
+
+def remote_hosts():
+    try:
+        with open(REMOTE, encoding="utf-8") as fh:
+            return {line.strip().lower() for line in fh if line.strip() and not line.startswith("#")}
+    except OSError:
+        return set()
+
+
+def kept_token():
+    try:
+        with open(os.path.join(STATE, "token"), encoding="utf-8") as fh:
+            token = fh.read().strip()
+    except OSError:
+        return None
+    return token if re.fullmatch(r"[0-9a-f]{32}", token) else None
 
 
 def write_state(server):
@@ -531,9 +559,12 @@ def main(argv):
     start = int(argv[argv.index("--port") + 1]) if "--port" in argv else 4317
     server = listen(start)
     server.daemon_threads = True
-    server.token = secrets.token_hex(16)
+    server.hosts = remote_hosts()
+    server.token = (kept_token() if server.hosts else None) or secrets.token_hex(16)
     write_state(server)
-    threading.Thread(target=watch_idle, args=(server,), daemon=True).start()
+    # Nothing on the other device can start the server again
+    if not server.hosts:
+        threading.Thread(target=watch_idle, args=(server,), daemon=True).start()
     sys.stdout.write(f"agent-dash web: http://127.0.0.1:{server.server_address[1]}/\n")
     sys.stdout.flush()
     try:
