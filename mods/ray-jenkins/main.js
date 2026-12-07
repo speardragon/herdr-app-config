@@ -11,7 +11,7 @@
 //   "stages" the big view: Jenkins' stage view in a window.
 // They share what jk answered (store.js), so jk runs once for all of them.
 
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, notify, openOverlay, closeOverlay, run, focused, layout, shared, setShared } from "herdr";
 import { openJob, logArgv } from "./jobs.js";
@@ -51,6 +51,9 @@ function finished(before, now) {
 const STATUS = () => ({ ok: tr("Success"), failed: tr("Failed"), running: tr("Running") });
 const colorOf = (t, kind) => ({ running: t.accent, ok: t.done, failed: t.blocked }[kind] ?? t.dim);
 const dot = (color) => div().size(7).flex_none().rounded(4).bg(color);
+
+const LOGO = "mods/ray-jenkins/jenkins.svg";
+const LOGO_W = 22; // logo 16 + gap 6
 
 export default class Jenkins extends View {
   init(_props, cx) {
@@ -171,7 +174,7 @@ export default class Jenkins extends View {
     if (!block) return;
     const parts = this.chipParts();
     const wide = (text) => [...text].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 13.5 : 7.6), 0);
-    const px = parts ? Math.min(CHIP_WIDEST, Math.ceil(28 + parts.reduce((n, [mark, text]) => n + (mark === "more" ? 0 : 18) + wide(text), 0) + 14 * (parts.length - 1))) : 1;
+    const px = parts ? Math.min(CHIP_WIDEST, Math.ceil(28 + LOGO_W + parts.reduce((n, [mark, text]) => n + (mark === "more" ? 0 : 18) + wide(text), 0) + 14 * (parts.length - 1))) : 1;
     if (Math.abs((block.size?.px ?? 0) - px) > 2) run("layout.resize", { id: CHIP_BLOCK, px });
   }
 
@@ -182,6 +185,7 @@ export default class Jenkins extends View {
     const rows = this.rows();
     const running = rows.filter((r) => r.kind === "running");
     const failed = rows.filter((r) => r.kind === "failed");
+    const logo = image(LOGO).size(16).flex_none().when(state === "offline", (el) => el.opacity(0.4));
     const body = state === "offline"
       ? [dot(t.dim), div().text_color(t.dim).child("Jenkins –")]
       : running.length
@@ -201,7 +205,7 @@ export default class Jenkins extends View {
       .tooltip(state === "offline" ? tr("Jenkins unreachable: {error}", { error }) : tr("Jenkins builds"))
       .on_mouse_down("left", (e) => { this.pressedAt = e.position; })
       .on_click(() => this.openFromChip(running))
-      .children(body);
+      .children(running.length ? [logo, ...body] : [body[0], logo, ...body.slice(1)]);
   }
 
   // ---- pipeline rows (popup and panel) ----------------------------------

@@ -20,7 +20,7 @@
             }
           },
           "size": {
-            "px": 46
+            "px": 42
           },
           "window_drag": true
         },
@@ -29,6 +29,19 @@
           "type": "block",
           "content": {
             "mod": "ray-sidebar"
+          }
+        },
+        {
+          "id": "usage-rings",
+          "type": "block",
+          "content": {
+            "mod": "ray-usage",
+            "props": {
+              "view": "rings"
+            }
+          },
+          "size": {
+            "px": 56
           }
         },
         {
@@ -93,9 +106,9 @@
                     "color": "accent"
                   },
                   "radius": 10,
+                  "veil": 0.3499999940395355,
                   "gap": 8,
-                  "lone": true,
-                  "veil": 0.35
+                  "lone": true
                 }
               }
             },
@@ -119,6 +132,13 @@
                       "type": "block",
                       "content": {
                         "mod": "ray-changes"
+                      }
+                    },
+                    {
+                      "id": "procs",
+                      "type": "block",
+                      "content": {
+                        "mod": "ray-procs"
                       }
                     },
                     {
@@ -185,6 +205,13 @@
                       "type": "block",
                       "content": {
                         "mod": "ray-changes"
+                      }
+                    },
+                    {
+                      "id": "low-procs",
+                      "type": "block",
+                      "content": {
+                        "mod": "ray-procs"
                       }
                     },
                     {
@@ -269,21 +296,13 @@
               "content": {
                 "mod": "workspace-status-big",
                 "props": {
-                  "palette": false
+                  "palette": false,
+                  "machine": false,
+                  "agents": false
                 }
               },
               "size": {
                 "weight": 1
-              }
-            },
-            {
-              "id": "ray-sync",
-              "type": "block",
-              "content": {
-                "mod": "ray-sync"
-              },
-              "size": {
-                "px": 104
               }
             },
             {
@@ -297,13 +316,75 @@
               }
             },
             {
-              "id": "usage",
+              "id": "div-ray-sys",
+              "type": "block",
+              "size": {
+                "px": 9
+              },
+              "content": {
+                "mod": "ray-sys",
+                "props": {
+                  "view": "divider"
+                }
+              }
+            },
+            {
+              "id": "ray-sys",
+              "type": "block",
+              "size": {
+                "px": 212
+              },
+              "content": {
+                "mod": "ray-sys"
+              }
+            },
+            {
+              "id": "div-ray-sync",
+              "type": "block",
+              "size": {
+                "px": 9
+              },
+              "content": {
+                "mod": "ray-sys",
+                "props": {
+                  "view": "divider"
+                }
+              }
+            },
+            {
+              "id": "ray-sync",
               "type": "block",
               "content": {
-                "mod": "ray-usage"
+                "mod": "ray-sync"
               },
               "size": {
-                "px": 470
+                "px": 104
+              }
+            },
+            {
+              "id": "div-xmas",
+              "type": "block",
+              "size": {
+                "px": 9
+              },
+              "content": {
+                "mod": "ray-sys",
+                "props": {
+                  "view": "divider"
+                }
+              }
+            },
+            {
+              "id": "xmas",
+              "type": "block",
+              "size": {
+                "px": 34
+              },
+              "content": {
+                "mod": "ray-xmas",
+                "props": {
+                  "view": "toggle"
+                }
               }
             },
             {
@@ -379,6 +460,6 @@
     12,
     16
   ],
-  "window_blur": true,
-  "terminal_menu": "ray-menu"
+  "terminal_menu": "ray-menu",
+  "window_blur": true
 }

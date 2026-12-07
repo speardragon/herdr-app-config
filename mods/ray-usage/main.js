@@ -3,8 +3,11 @@
 // week's and each model's own weekly limit (Fable). Pressing it opens a popup
 // above it with every provider on this computer: Claude, Codex, Antigravity
 // and Grok (panel.js). Where the numbers come from: sources.js.
-// Two shapes, by props().view: the chip (default) and "panel" (the popup).
+// Shapes, by props().view: the chip (default), "panel" (the popup), "rings"
+// (the sidebar box) and "detail" (one provider's popup, props().provider): rings.js.
 // The chip keeps what it read in shared "ray.usage" so the popup opens filled.
+// Rings and detail read that too and only read on their own once it is stale,
+// so two shapes on screen don't run the readers twice.
 // Which providers the chip shows is picked in the popup (a box on each card),
 // kept in shared "ray.usage.chip": { [provider id]: boolean }.
 
@@ -13,6 +16,7 @@ import { h_flex } from "gpui-base";
 import { theme, props, shared, setShared, openOverlay, run } from "herdr";
 import { readAll } from "./sources.js";
 import { panel, heightOf, labelOf, when, brand, WIDTH } from "./panel.js";
+import { ringsBox, detail, detailHeight, setup, DETAIL_W } from "./rings.js";
 import { tr } from "./i18n/i18n.js";
 
 const POLL_MS = 60_000;
@@ -45,12 +49,21 @@ function describe(r) {
 
 export default class Usage extends View {
   init(_props, cx) {
-    // The popup: opened from the chip (view "panel"), or on its own with mod.open (an overlay).
-    this.popup = props()?.view === "panel" || Boolean(props()?.overlay);
+    const view = props()?.view;
     this.providers = shared(KEY) ?? [];
     this.at = shared(AT_KEY) ?? null; // when the providers were last read
     this.loading = false;
     this.pressedAt = null;
+    if (view === "rings" || view === "detail") {
+      this.shape = view;
+      const stale = () => Date.now() - (shared(AT_KEY) ?? 0) > POLL_MS * 1.5;
+      cx.timer.every(POLL_MS, (cx) => { if (stale()) this.refresh(cx, false); });
+      if (view === "detail") cx.timer.every(15_000, (cx) => cx.notify()); // "in 2h 13m" counts down
+      if (stale()) this.refresh(cx, false);
+      return;
+    }
+    // The popup: opened from the chip (view "panel"), or on its own with mod.open (an overlay).
+    this.popup = view === "panel" || Boolean(props()?.overlay);
     cx.timer.every(POLL_MS, (cx) => this.refresh(cx, false));
     // The popup says how many minutes ago things were read.
     if (this.popup) cx.timer.every(15_000, (cx) => cx.notify());
@@ -126,8 +139,32 @@ export default class Usage extends View {
         .child(`${i ? "· " : ""}${r.used === null ? "–" : `${r.used}%`}`)));
   }
 
+  // One provider's popup, above the ring that was pressed (the box sits low in the sidebar).
+  openDetail(id) {
+    const height = detailHeight((shared(KEY) ?? this.providers).find((p) => p.id === id));
+    const p = this.ringsOn?.pressed;
+    openOverlay({
+      mod: "ray-usage",
+      kind: "popup",
+      width: DETAIL_W,
+      height,
+      ...(p ? { at: { x: Math.max(8, p.x - 40), y: Math.max(8, p.y - height - 30) } } : {}),
+      props: { view: "detail", provider: id },
+    });
+  }
+
   render() {
     const t = theme();
+    if (this.shape) {
+      const providers = shared(KEY) ?? this.providers;
+      const at = shared(AT_KEY) ?? this.at;
+      if (this.shape === "detail") {
+        const p = providers.find((x) => x.id === props()?.provider);
+        return detail(t, p, at, this.loading, (_e, cx) => { this.refresh(cx, true); cx.notify(); });
+      }
+      this.ringsOn ??= { detail: (id) => this.openDetail(id), setup: (p) => setup(p) };
+      return ringsBox(t, providers, this.ringsOn);
+    }
     if (this.popup) {
       const toggle = (id, cx) => {
         setShared(CHIP_KEY, { ...CHIP_DEFAULT, ...(shared(CHIP_KEY) ?? {}), [id]: !inChip(id) });

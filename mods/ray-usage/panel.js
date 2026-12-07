@@ -91,7 +91,7 @@ function card(t, p, chip) {
 }
 
 // "(0m ago)", "(12m ago)", "(3h ago)", "(53d ago)": how long ago `ms` was.
-function ago(ms) {
+export function ago(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (s < 3600) return tr("({n}m ago)", { n: Math.floor(s / 60) });
   if (s < 86400) return tr("({n}h ago)", { n: Math.floor(s / 3600) });
@@ -99,7 +99,7 @@ function ago(ms) {
 }
 
 // "11/10 2:03:27 PM" (Korean: "11월 10일 오후 2:03:27"): when the numbers were read.
-function stamp(ms) {
+export function stamp(ms) {
   const d = new Date(ms);
   return tr("{date} {time} {half}", {
     date: tr("{month}/{day}", { month: d.getMonth() + 1, day: d.getDate() }),

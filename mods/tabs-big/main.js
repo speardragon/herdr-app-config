@@ -32,7 +32,8 @@ function inkOn(fill) {
 // `needs`: a shared flag its mod sets false when it can't work here (no jk).
 // `count`: a shared number its mod keeps, shown as a badge when above zero (unread messages).
 const RAY_PANELS = [
-  { id: "builds", label: "Builds", icon: "mods/ray-jenkins/builds.svg", needs: "ray.jenkins.available" },
+  { id: "procs", label: "Running commands", icon: "mods/ray-procs/procs.svg" },
+  { id: "builds", label: "Jenkins", icon: "mods/ray-jenkins/jenkins.svg", color: true, needs: "ray.jenkins.available" },
   { id: "prs", label: "PRs", icon: "mods/ray-prs/pr.svg" },
   { id: "sessions", label: "Sessions", icon: "mods/ray-sessions/history.svg" },
   { id: "notes", label: "Notes", icon: "mods/ray-notes/note.svg" },
@@ -43,7 +44,7 @@ const RAY_PANELS = [
 // Cmd+Alt+<letter> opens a side panel (keys.json: "tabs-big.<panel id>"); the same key closes it.
 // With Shift (or a Shift+click) it goes to the bottom half ("tabs-big.low-<panel id>"):
 // the layout's "panel-low" stack, which holds a second block "low-<id>" for each panel.
-const PANEL_KEY = { files: "F", changes: "G", builds: "B", prs: "P", sessions: "S", notes: "M", chat: "C", mods: "E" };
+const PANEL_KEY = { files: "F", changes: "G", builds: "B", procs: "R", prs: "P", sessions: "S", notes: "M", chat: "C", mods: "E" };
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -193,13 +194,13 @@ export default class Tabs extends View {
     this.syncLow(space, low, enabled);
     // A panel that opened itself on top (Builds does) while it was in the bottom half: the bottom closes.
     if (top && top === bottom) run("layout.hide", { id: "panel-low" });
-    const panelButton = (id, label, icon, count = 0) => {
+    const panelButton = (id, label, icon, count = 0, color = false) => {
       const on = top === id, onLow = bottom === id && !on;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(14).bg(on || onLow ? t.selected : t.chrome).text_color(on || onLow ? t.foreground : t.muted)
         .when(onLow, (el) => el.border_b(2).border_color(t.accent))
         .hover(s => s.bg(t.hover)).on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.shift = Boolean(e.modifiers?.shift); })
-        .on_click((e) => this.togglePanel(id, e?.modifiers?.shift ?? this.shift)).child(svg(icon).size(14)).child(label)
+        .on_click((e) => this.togglePanel(id, e?.modifiers?.shift ?? this.shift)).child(color ? image(icon).size(16) : svg(icon).size(14)).child(label)
         .when(Boolean(PANEL_KEY[id]), (el) => el.child(div().text_size(11).text_color(t.dim).child(`(${PANEL_KEY[id]})`)))
         .when(count > 0, (el) => el.child(div().flex_none().px(5).h(16).min_w(16).flex().items_center().justify_center().rounded(8).bg(t.blocked)
           .text_size(11).font_bold().text_color(inkOn(t.blocked)).child(count > 99 ? "99+" : String(count))));
@@ -210,7 +211,7 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", tr("Files"), "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", tr("Changes"), "mods/changes/changes.svg")))
-      .children(ray.map((p) => panelButton(p.id, tr(p.label), p.icon, p.count ? Number(shared(p.count)) || 0 : 0)))
+      .children(ray.map((p) => panelButton(p.id, tr(p.label), p.icon, p.count ? Number(shared(p.count)) || 0 : 0, p.color)))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-big/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-big/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-big/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

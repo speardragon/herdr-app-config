@@ -1,4 +1,4 @@
-// 에이전트 전환기: 모든 space와 머신의 에이전트를 space별로 묶어 보여준다.
+// 에이전트 전환기: 지금 보이는 space와 같은 머신의 에이전트를 space별로 묶어 보여준다.
 // space는 최근에 쓴 순서, 그 안의 에이전트도 최근에 쓴 순서다. 열리면 직전에
 // 있던 에이전트가 선택돼 있다. Ctrl을 누른 채 Tab / Shift+Tab으로 옮기고
 // (keys.json의 "mod:my-agent-switcher"), Ctrl(또는 Cmd)에서 손을 떼면 전환한다.
@@ -8,7 +8,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, run, props, closeOverlay, theme, nextCommand } from "herdr";
 import { byRecent, groupBySpace, initialSelection, buildLines, step, visibleRange, modifierStep, LINE_GAP } from "./order.js";
-import { spaceOfAgent, spaceKey, spaceLabel, spaceColor, spaceLogo, spaceInitial, nameOfAgent, currentAgent, remember } from "./world.js";
+import { spaceOfAgent, spaceKey, spaceLabel, spaceColor, spaceLogo, spaceInitial, nameOfAgent, currentAgent, remember, hereAgents } from "./world.js";
 import { spaceHeader, agentRow } from "./rows.js";
 
 const PADDING = 6;
@@ -21,7 +21,7 @@ export default class AgentSwitcher extends View {
 
     const current = currentAgent();
     const recent = remember(current);
-    const mru = byRecent(agents(), recent);
+    const mru = byRecent(hereAgents(), recent);
     const order = groupBySpace(mru, spaceKey).flatMap((g) => g.agents.map((a) => a.address));
     // held: Ctrl/Cmd를 누르고 있는지. null은 아직 모름(키로 열었다면 눌린 상태).
     this.state = {

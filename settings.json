@@ -1,12 +1,12 @@
 {
-  "zoom": 1.0,
+  "zoom": 1,
   "sounds": {
     "enabled": true
   },
   "font_ligatures": false,
-  "terminal_line_height": 1.0,
-  "terminal_cell_width": 1.0,
-  "terminal_scroll_speed": 1.0,
+  "terminal_line_height": 1,
+  "terminal_cell_width": 1,
+  "terminal_scroll_speed": 1,
   "ui_font": "Geist",
   "telemetry": false,
   "minimum_contrast": 1.600000023841858,
@@ -37,5 +37,13 @@
     "input": "#ffffff55",
     "muted": "#d4d7de",
     "selected": "#ffffff26"
+  },
+  "layouts": {
+    "main": {
+      "sidebar_button": "rail",
+      "space_marks": "color",
+      "helpers": "show",
+      "pane_gaps": "off"
+    }
   }
 }

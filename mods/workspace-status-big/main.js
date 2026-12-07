@@ -21,11 +21,13 @@ export default class WorkspaceStatus extends View {
     const list = agents();
     const needs = list.filter(a => a.status === "blocked").length;
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
+    // A layout leaves the machine and the agent count out with props { machine: false, agents: false }.
+    const show = (name) => props()?.[name] !== false;
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(13.5).text_color(t.muted)
-      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? tr("This computer")))
+      .when(show("machine"), el => el.child(label(space?.machine ? "server" : "monitor", space?.machine ?? tr("This computer"))))
       .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
-      .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(tr("{n} agents", { n: list.length }))
-        .when(needs > 0, el => el.child(div().text_color(t.blocked).child(tr("· {n} needs you", { n: needs })))))
+      .when(show("agents"), el => el.child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(tr("{n} agents", { n: list.length }))
+        .when(needs > 0, el => el.child(div().text_color(t.blocked).child(tr("· {n} needs you", { n: needs }))))))
       .child(h_flex().id("locale").gap(6).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
         .tooltip(tr("Language"))
         .on_click(() => openOverlay({ mod: "ray-locale", kind: "popup", width: 180, height: 78 + 31 * LOCALES.length }))

@@ -55,6 +55,19 @@ export function nameOfAgent(agent) {
   return agentName(agent, tab, pane?.cwd);
 }
 
+/** 지금 보이는 space의 머신(이 컴퓨터면 null). */
+export function currentMachine() {
+  const id = focused()?.space;
+  const space = spaces().find((s) => s.id === id) ?? spaces().find((s) => s.active);
+  return space?.machine ?? null;
+}
+
+/** 지금 머신의 에이전트만. */
+export function hereAgents() {
+  const machine = currentMachine();
+  return agents().filter((a) => (spaceOfAgent(a)?.machine ?? null) === machine);
+}
+
 /** 지금 들어가 있는 에이전트의 address, 없으면 null. */
 export function currentAgent() {
   const all = agents();

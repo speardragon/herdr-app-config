@@ -58,6 +58,7 @@
 | `agent-restart`, `agent-restart-all`, `my-agent-switcher`, `open-with`, `ntfy-notify` | 에이전트 재시작(하나·전부), 전환기, 외부 앱으로 열기, 휴대폰 알림 |
 | `agent-revive` | herdr-core가 터미널을 잃고 같은 주소에 새 셸을 띄우면(코어 재시작·재부팅) 하단 상태 표시줄에 "↻ 에이전트 N개 복원" 버튼을 띄워요. 누르면 목록에서 골라 그 자리의 Claude Code 세션을 `claude --resume`으로 되살려요. 자동으로 실행하지 않아요 |
 | `ray-sync` | 상태 표시줄 "설정" 칩: 이 저장소와 앱 폴더의 차이를 세고, 눌러서 올리기·받기 |
+| `ray-xmas` | 크리스마스 테마: 상태 표시줄의 트리 아이콘(또는 `⌘⌥X`)으로 켜고 끔. 켤 때마다 `ray-theme`에서 `layouts/ray-xmas.json`을 새로 만들어 전환 (눈, 전구, 겨울밤 배경) |
 | `ray-close` | 탭·패널을 닫기 전에 묻는 확인 창(keep된 하위 에이전트는 park도 고를 수 있어요) |
 | `ray-menu` | 터미널·탭 우클릭 메뉴(기본 `menu` 복제, 닫기는 `ray-close`로) |
 | `ray-sidebar-footer` | 사이드바 아래 설정 아이콘 |
