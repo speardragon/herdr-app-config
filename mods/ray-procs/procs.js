@@ -167,8 +167,9 @@ const TAIL_BYTES = 64 * 1024;
 const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
 
 // Progress bars redraw a line with \r: keep what the line ended up as.
+// Color escapes (SGR) stay for highlight.js; the rest go.
 export function clean(text) {
-  return text.replace(ANSI, "").split("\n").map((l) => {
+  return text.replace(ANSI, (m) => (/^\x1b\[[0-9;]*m$/.test(m) ? m : "")).split("\n").map((l) => {
     const parts = l.replace(/\r+$/, "").split("\r");
     return parts[parts.length - 1];
   });

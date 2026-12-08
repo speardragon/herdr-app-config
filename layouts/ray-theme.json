@@ -276,17 +276,6 @@
           "gap": 8
         },
         {
-          "id": "prompts",
-          "type": "block",
-          "content": {
-            "mod": "ray-prompts"
-          },
-          "size": {
-            "px": 32
-          },
-          "resizable": false
-        },
-        {
           "id": "status-bar",
           "type": "row",
           "children": [

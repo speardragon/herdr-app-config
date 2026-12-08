@@ -32,13 +32,13 @@ function inkOn(fill) {
 // `needs`: a shared flag its mod sets false when it can't work here (no jk).
 // `count`: a shared number its mod keeps, shown as a badge when above zero (unread messages).
 const RAY_PANELS = [
-  { id: "procs", label: "Running commands", icon: "mods/ray-procs/procs.svg" },
+  { id: "procs", label: "Running commands", icon: "mods/tabs-big/icons/procs.svg", color: true },
   { id: "builds", label: "Jenkins", icon: "mods/ray-jenkins/jenkins.svg", color: true, needs: "ray.jenkins.available" },
-  { id: "prs", label: "PRs", icon: "mods/ray-prs/pr.svg" },
-  { id: "sessions", label: "Sessions", icon: "mods/ray-sessions/history.svg" },
-  { id: "notes", label: "Notes", icon: "mods/ray-notes/note.svg" },
-  { id: "chat", label: "Chat", icon: "mods/ray-chat/chat.svg", count: "ray.chat.unread" },
-  { id: "mods", label: "Mods", icon: "mods/ray-mods/mods.svg", count: "ray.mods.updates" },
+  { id: "prs", label: "PRs", icon: "mods/tabs-big/icons/prs.svg", color: true },
+  { id: "sessions", label: "Sessions", icon: "mods/tabs-big/icons/sessions.svg", color: true },
+  { id: "notes", label: "Notes", icon: "mods/tabs-big/icons/notes.svg", color: true },
+  { id: "chat", label: "Chat", icon: "mods/tabs-big/icons/chat.svg", color: true, count: "ray.chat.unread" },
+  { id: "mods", label: "Mods", icon: "mods/tabs-big/icons/mods.svg", color: true, count: "ray.mods.updates" },
 ];
 
 // Cmd+Alt+<letter> opens a side panel (keys.json: "tabs-big.<panel id>"); the same key closes it.
@@ -209,8 +209,8 @@ export default class Tabs extends View {
       .on_mouse_up("left", () => { this.pressed = null; })
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", tr("Files"), "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", tr("Changes"), "mods/changes/changes.svg")))
+      .when(enabled.includes("files"), el => el.child(panelButton("files", tr("Files"), "mods/tabs-big/icons/files.svg", 0, true)))
+      .when(enabled.includes("changes"), el => el.child(panelButton("changes", tr("Changes"), "mods/tabs-big/icons/changes.svg", 0, true)))
       .children(ray.map((p) => panelButton(p.id, tr(p.label), p.icon, p.count ? Number(shared(p.count)) || 0 : 0, p.color)))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-big/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-big/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))

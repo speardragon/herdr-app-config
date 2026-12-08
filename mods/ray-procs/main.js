@@ -7,10 +7,11 @@
 //   that reads its commands through a pipe (Codex) has no output to show here.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle, Scrollbar } from "gpui-base";
 import { agents, checking, closeOverlay, layout, openOverlay, panes, props, run, settings, spaces, theme, window as appWindow } from "herdr";
 import { store, poll, readOutput, stop } from "./procs.js";
 import { tr } from "./i18n/i18n.js";
+import { runs } from "./highlight.js";
 
 const TICK_MS = 1_000;
 const POLL_MS = 2_000;
@@ -170,12 +171,14 @@ export default class Procs extends View {
 
   list(t) {
     const empty = !store.running.length && !store.finished.length;
-    return v_flex().id("procs-list").flex_1().min_h(0).px(6).pb(8).overflow_y_scroll()
+    const rows = v_flex().id("procs-list").size_full().pl(6).pr(12).pb(8).overflow_y_scroll()
       .when(empty, (el) => el.child(v_flex().p(14).gap(6).text_size(12.5).text_color(t.dim)
         .child(store.at ? tr("Nothing is running in your terminals.") : tr("Looking…"))
         .child(div().text_size(11.5).child(tr("Commands you or an agent run show up here; click one to see its output.")))))
       .children(this.section(t, tr("Running"), store.running))
       .children(this.section(t, tr("Finished"), store.finished));
+    return div().relative().flex_1().min_h(0).child(rows)
+      .child(Scrollbar.vertical("procs-list").mode("always").absolute().inset_0());
   }
 
   // ---- output -----------------------------------------------------------------
@@ -214,17 +217,47 @@ export default class Procs extends View {
     ].filter(Boolean).join(" · ");
   }
 
+  // Shared by the panel and the big view (same mod, same localStorage).
+  wrapping() {
+    return localStorage.getItem("wrap") !== "0";
+  }
+
+  wrapButton(t, id) {
+    const on = this.wrapping();
+    return div().id(id).flex_none().px(8).h(24).flex().items_center().gap(4).rounded(6).text_size(12).cursor_pointer()
+      .text_color(on ? t.foreground : t.muted).bg(on ? t.selected : t.hover)
+      .hover((s) => s.text_color(t.foreground))
+      .tooltip(on ? tr("Long lines wrap (click: scroll sideways)") : tr("Long lines scroll sideways (click: wrap)"))
+      .on_click((_e, cx) => { localStorage.setItem("wrap", on ? "0" : "1"); cx.notify(); })
+      .child(`↩ ${tr("Wrap")}`);
+  }
+
+  line(t, text, i, size, wrap) {
+    const parts = runs(t, text);
+    const span = (r) => div().when(Boolean(r.color), (el) => el.text_color(r.color)).when(Boolean(r.bold), (el) => el.font_semibold())
+      .when(!wrap, (el) => el.whitespace_nowrap()).child(r.text || " ");
+    if (parts.length === 1) return span(parts[0]).id(`line-${i}`).min_h(size + 4).flex_none().when(wrap, (el) => el.w_full());
+    return div().id(`line-${i}`).min_h(size + 4).flex_none().flex().when(wrap, (el) => el.w_full().flex_wrap()).children(parts.map(span));
+  }
+
   lines(t, size) {
     const out = this.output;
     const lines = out?.lines?.slice(-MAX_LINES) ?? [];
+    const wrap = this.wrapping();
     const note = !out ? tr("Reading…")
       : out.error ? out.error
         : out.source === "pipe" ? tr("This agent reads its commands' output through a pipe, so it can't be shown here.")
           : !lines.length ? tr("No output yet.") : null;
-    return v_flex().id("proc-output").flex_1().min_h(0).p(10).rounded(8).bg(t.background).border_1().border_color(t.border)
-      .font_family(settings().font_family ?? "JetBrains Mono").text_size(size).text_color(t.muted).overflow_y_scroll().track_scroll(this.scroller)
+    // Room on the right and bottom so the scrollbars never cover text.
+    const area = v_flex().id("proc-output").size_full().pt(10).pl(10).pr(16).pb(wrap ? 10 : 16)
+      .font_family(settings().font_family ?? "JetBrains Mono").text_size(size).text_color(t.foreground)
+      .when(wrap, (el) => el.overflow_y_scroll()).when(!wrap, (el) => el.overflow_scroll().items_start())
+      .track_scroll(this.scroller)
       .when(Boolean(note), (el) => el.child(div().text_color(t.dim).child(note)))
-      .children(lines.map((l, i) => div().id(`line-${i}`).min_h(size + 4).child(l || " ")));
+      .children(lines.map((l, i) => this.line(t, l, i, size, wrap)));
+    return div().relative().flex_1().min_h(0).rounded(8).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+      .child(area)
+      .child((wrap ? Scrollbar.vertical("proc-output") : Scrollbar.new("proc-output")).mode("always").absolute().inset_0());
   }
 
   // The panel's bottom half: the picked command and its output.
@@ -240,6 +273,7 @@ export default class Procs extends View {
       .child(h_flex().flex_none().gap(6).items_center()
         .child(this.actions(t, item))
         .child(div().flex_1())
+        .child(this.wrapButton(t, "proc-wrap"))
         .child(this.button(t, "proc-expand", `⤢ ${tr("Expand")}`, () => this.expand(item))))
       .child(this.lines(t, 11.5));
   }
@@ -253,6 +287,7 @@ export default class Procs extends View {
         .child(div().flex_1().min_w(0).truncate().font_family(settings().font_family ?? "JetBrains Mono").text_size(13)
           .child(item ? item.command.split("\n")[0] : tr("This command is gone.")))
         .when(Boolean(item), (el) => el.child(this.actions(t, item)))
+        .child(this.wrapButton(t, "proc-wrap-big"))
         .child(div().id("procs-close").size(28).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
           .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip(tr("Close (Esc)")).on_click(close).child("✕")))

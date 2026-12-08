@@ -302,6 +302,21 @@ export default class Sidebar extends View {
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).flex_none());
   }
 
+  // The tab bar's "+" menu, for this space: it opens on the active space, so go there first.
+  spaceNew(t, w) {
+    return div().id(`space-new-${w.id}`).flex_none().size(22).flex().items_center().justify_center().rounded(5)
+      .text_size(15).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tr("New tab"))
+      .on_mouse_down("left", (_e, cx) => { this.drag = null; cx.stop_propagation(); })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!w.active) run("space.select", { id: w.id });
+        openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
+      })
+      .child("+");
+  }
+
   // A press on a space's line or a tab's rows. Ids, not places in the list:
   // the list can change under a held press.
   press(drag, e) {
@@ -346,9 +361,7 @@ export default class Sidebar extends View {
       const index = d.over === d.id ? -1 : all.findIndex((s) => s.id === d.over);
       if (index >= 0) run("space.move", { id: source.id, index: index + 1 });
     }
-    // A click folds or unfolds the space's agents; a space with none to
-    // fold is gone to instead (its agents' rows are how you go to one).
-    else if ((ag.bySpace.get(source.id) ?? []).length > 0) this.toggleSpace(source.id);
+    // A click goes to the space; only its chevron (spaceFold) folds it.
     else run("space.select", { id: source.id });
   }
 
@@ -368,6 +381,7 @@ export default class Sidebar extends View {
         .when(!nested, (el) => el.child(avatar(w, 18, fillOf(t, w.id))))
         .child(div().flex_shrink(0).max_w(140).truncate().text_color(t.foreground).child(w.name))
         .child(g ? this.gitTail(g, nested, w.name, t) : div().flex_1())
+        .child(this.spaceNew(t, w))
         .when(mine.length + terms.length > 0, (el) => el.child(this.spaceFold(t, w, mine, terms))));
   }
 

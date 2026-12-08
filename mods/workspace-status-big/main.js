@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, openOverlay, props } from "herdr";
+import { spaces, agents, theme, run, window, keys, openOverlay, props, focused } from "herdr";
 import { LOCALES, locale, tr } from "./i18n/i18n.js";
 
 export default class WorkspaceStatus extends View {
@@ -32,6 +32,18 @@ export default class WorkspaceStatus extends View {
         .tooltip(tr("Language"))
         .on_click(() => openOverlay({ mod: "ray-locale", kind: "popup", width: 180, height: 78 + 31 * LOCALES.length }))
         .child(svg("mods/ray-locale/globe.svg").size(13)).child(locale().name))
+      // Prompt buttons (ray-prompts): the pane is taken at mouse down, before the popup takes focus.
+      .child(h_flex().id("prompts").gap(6).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+        .tooltip(tr("Prompts"))
+        .on_mouse_down("left", () => { this.pane = focused()?.pane ?? null; })
+        .on_click(() => openOverlay({ mod: "ray-prompts", kind: "popup", width: 400, height: 460, props: { pane: this.pane } }))
+        .child(svg("mods/ray-prompts/icons/sparkles.svg").size(13)).child(tr("Prompts")))
+      // Keyboard keys (ray-keys) for the terminal focused at mouse down.
+      .child(h_flex().id("keys").gap(6).items_center().cursor_pointer().hover(s => s.text_color(t.foreground))
+        .tooltip(tr("Keyboard"))
+        .on_mouse_down("left", () => { this.terminal = focused()?.terminal ?? null; })
+        .on_click(() => openOverlay({ mod: "ray-keys", kind: "popup", width: 340, height: 248, props: { terminal: this.terminal } }))
+        .child(svg("mods/ray-keys/icons/keyboard.svg").size(13)).child(tr("Keyboard")))
       .child(div().flex_1())
       // The commands shortcut hint; a layout leaves it out with props { palette: false }.
       .when(props()?.palette !== false, el => el.child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(this.hint(t))));
