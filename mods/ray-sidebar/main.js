@@ -211,7 +211,9 @@ export default class Sidebar extends View {
     // Working, but only at what it left running: the reply is over and a
     // background shell goes on ("1 shell still running", the agent's own word).
     const bg = new Set(every.filter((k) => /^\d+ shells? still running$/.test(k.report?.msg ?? "")).map((k) => k.address));
-    return { bySpace, terms, bg, kept, mates, mate, listed, all, now, labels: names(list, sp.flatMap((s) => s.tabs ?? [])) };
+    // Tab id -> the name someone gave it: a kept sub-agent's row shows it.
+    const tabNames = new Map(sp.flatMap((s) => s.tabs ?? []).filter((x) => x.named).map((x) => [x.id, x.name]));
+    return { bySpace, terms, bg, kept, mates, mate, listed, all, now, tabNames, labels: names(list, sp.flatMap((s) => s.tabs ?? [])) };
   }
 
   sortMenu(t) {
@@ -406,9 +408,12 @@ export default class Sidebar extends View {
         const subs = withCc(tree(ag.all, a.address, [], ag.mates), this.cc.of(a.address), (addr) => this.cc.of(addr), a.address);
         rows.push({ h: ROW_H.agent, el: agentRow(this, t, a, { x, boxed, last: end, bg: ag.bg.has(a.address), name: ag.labels.get(a.address), subs, listed: ag.listed, since: this.times.since(a), now: ag.now }) });
         if (this.foldedAgents.has(a.address)) return;
-        for (const s of subs) rows.push(s.cc ? { h: ROW_H.sub, el: ccRow(this, t, s, { x, boxed, through: !end, pane: a.pane, program: a.program }) } : { h: ROW_H.sub, el: subRow(this, t, s, { x, boxed, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address), pane: ag.kept.get(s.t.address), mate: ag.mate.has(s.t.address) }) });
+        for (const s of subs) rows.push(s.cc ? { h: ROW_H.sub, el: ccRow(this, t, s, { x, boxed, through: !end, pane: a.pane, program: a.program }) } : { h: ROW_H.sub, el: subRow(this, t, s, { x, boxed, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address), pane: ag.kept.get(s.t.address), mate: ag.mate.has(s.t.address), tabName: ag.mate.has(s.t.address) ? null : ag.tabNames.get(ag.kept.get(s.t.address)?.tab) }) });
       });
-      g.terms.forEach((p, k) => rows.push({ h: ROW_H.term, el: termRow(t, p, { x, boxed, last: last && k === g.terms.length - 1 }) }));
+      // A tab someone named shows that name, like an agent's row; not in a box (its rows would all repeat it).
+      const tab = (r.w.tabs ?? []).find((c) => c.id === g.tab);
+      const tabName = !boxed && tab?.named ? tab.name : null;
+      g.terms.forEach((p, k) => rows.push({ h: ROW_H.term, el: termRow(t, p, { x, boxed, last: last && k === g.terms.length - 1, tabName }) }));
       const els = boxed ? [tabBox(t, x, `${r.w.id}-${g.tab}`, rows, last)] : rows.map((row) => row.el);
       // Sorted by state, the order isn't one to rearrange.
       return byTab ? [this.tabGroup(t, r.w, g.tab, tabAt, els)] : els;

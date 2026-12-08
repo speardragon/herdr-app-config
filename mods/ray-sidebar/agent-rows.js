@@ -137,7 +137,7 @@ export function subRow(v, t, s, o) {
       // Without a pane: running in the background, seen by peeking.
       .when(!o.pane, (el) => el.child(div().flex_none().mr(5).text_color(t.dim).child("(b)")))
       .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
-      .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
+      .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(o.tabName || k.name || k.template || k.program?.name || k.address))
       .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
       .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
       .child(statusMark(t, kidStatus(k, o.listed), true, o.bg)));
@@ -167,11 +167,11 @@ export function ccRow(v, t, s, o) {
 }
 
 // A terminal that runs no agent, under its space's agents: the terminal mark,
-// what runs in it, and its folder. o: { x, last, boxed }
+// what runs in it (or its tab's name, when given), and its folder. o: { x, last, boxed, tabName }
 const leaf = (cwd) => (cwd ?? "").replace(/\/+$/, "").split("/").pop() || (cwd ? "/" : "");
 
 export function termRow(t, p, o) {
-  const name = (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
+  const name = o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
   return h_flex().id(`term-${p.pane}`).h(SUB_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: !o.last, tick: true })))
     .child(h_flex().id(`term-pill-${p.pane}`).flex_1().min_w(0).h(SUB_H - 1).px(6).gap(8).rounded(7).items_center().text_size(14)
