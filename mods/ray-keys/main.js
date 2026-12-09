@@ -48,14 +48,14 @@ export default class Keys extends View {
     cx.notify();
   }
 
-  key(t, { id, label, glyph, keys, repeat = false, primary = false, wide = false }) {
+  key(t, { id, label, glyph, keys, repeat = false, primary = false, w = null }) {
     const down = this.down?.id === id;
-    return v_flex().id(`key-${id}`).h(64).when(wide, (el) => el.flex_1()).when(!wide, (el) => el.w(96)).flex_none()
-      .items_center().justify_center().gap(6).rounded(12).cursor_pointer()
-      .border_1().border_b(3)
+    return h_flex().id(`key-${id}`).h(40).when(w === null, (el) => el.flex_1().min_w(0)).when(w !== null, (el) => el.w(w).flex_none())
+      .items_center().justify_center().gap(6).px(10).rounded(9).cursor_pointer()
+      .border_1().border_b(2)
       .when(primary, (el) => el.bg(`${t.accent}26`).border_color(`${t.accent}66`).text_color(t.accent))
       .when(!primary, (el) => el.bg(t.background).border_color(t.border).text_color(t.foreground))
-      .when(down, (el) => el.border_b(1).mt(2).bg(primary ? `${t.accent}40` : t.selected))
+      .when(down, (el) => el.border_b(1).mt(1).bg(primary ? `${t.accent}40` : t.selected))
       .hover((s) => s.bg(primary ? `${t.accent}33` : t.hover))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
@@ -66,8 +66,8 @@ export default class Keys extends View {
       })
       .on_mouse_up("left", (_e, cx) => this.release(cx))
       .on_hover((on, cx) => { if (!on && this.down?.id === id) this.release(cx); })
-      .child(icon(glyph, 18))
-      .child(div().text_size(11.5).font_medium().text_color(primary ? t.accent : t.muted).child(label));
+      .child(icon(glyph, 14))
+      .child(div().text_size(12).font_medium().text_color(primary ? t.accent : t.muted).truncate().child(label));
   }
 
   render() {
@@ -77,9 +77,9 @@ export default class Keys extends View {
     const where = pane ? pane.name ?? pane.title ?? terminal : terminal;
     return v_flex().id("ray-keys").size_full().bg(t.popover).text_color(t.foreground)
       .on_mouse_up("left", (_e, cx) => this.release(cx))
-      .child(h_flex().flex_none().h(44).px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(h_flex().size(24).flex_none().items_center().justify_center().rounded(7).bg(`${t.accent}26`).text_color(t.accent).child(icon("keyboard", 13)))
-        .child(div().text_size(13.5).font_semibold().child(tr("Keyboard")))
+      .child(h_flex().flex_none().h(36).px(12).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(h_flex().size(22).flex_none().items_center().justify_center().rounded(6).bg(`${t.accent}26`).text_color(t.accent).child(icon("keyboard", 12)))
+        .child(div().text_size(13).font_semibold().child(tr("Keyboard")))
         .child(div().flex_1())
         .when(Boolean(terminal), (el) => el.child(h_flex().min_w(0).gap(6).items_center().text_size(11.5).text_color(t.dim)
           .child(div().size(6).flex_none().rounded(3).bg(t.done))
@@ -87,15 +87,14 @@ export default class Keys extends View {
       .when(!terminal, (el) => el.child(div().flex_1().p(18).text_size(12.5).text_color(t.dim)
         .child(tr("Click a terminal first, then open this again."))))
       .when(Boolean(terminal), (el) => el
-        .child(v_flex().flex_1().p(12).gap(8)
-          .child(h_flex().gap(8)
-            .child(this.key(t, { id: "tab", label: "Tab", glyph: "tab", keys: ["tab"] }))
-            .child(this.key(t, { id: "backspace", label: tr("Backspace (hold)"), glyph: "delete", keys: ["backspace"], repeat: true, wide: true })))
-          .child(h_flex().gap(8)
-            .child(this.key(t, { id: "space", label: tr("Space"), glyph: "space", keys: ["space"], wide: true }))
-            .child(this.key(t, { id: "enter", label: "Enter", glyph: "enter", keys: ["enter"], primary: true }))))
-        .child(h_flex().flex_none().h(30).px(14).items_center().border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
-          .child(tr("Keys go to that terminal; the popup stays open."))
+        // One row, in keyboard order.
+        .child(h_flex().flex_none().p(12).gap(8)
+          .child(this.key(t, { id: "tab", label: "Tab", glyph: "tab", keys: ["tab"], w: 68 }))
+          .child(this.key(t, { id: "space", label: tr("Space"), glyph: "space", keys: ["space"] }))
+          .child(this.key(t, { id: "backspace", label: tr("Backspace"), glyph: "delete", keys: ["backspace"], repeat: true, w: 108 }))
+          .child(this.key(t, { id: "enter", label: "Enter", glyph: "enter", keys: ["enter"], primary: true, w: 80 })))
+        .child(h_flex().flex_none().h(28).px(12).items_center().border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
+          .child(tr("Hold Backspace to keep deleting."))
           .child(div().flex_1()).child("esc")));
   }
 }

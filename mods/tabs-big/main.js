@@ -187,6 +187,8 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const ray = RAY_PANELS.filter((p) => find(body, p.id) && !find(body, p.id).hidden && (!p.needs || shared(p.needs) !== false));
+    // Buttons someone turned off in ray-toggles; the panel's key still works.
+    const off = new Set(shared("ray.menus.hidden") ?? []), buttonOn = (id) => !off.has(`tab:${id}`);
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), ...ray.map((p) => p.id)];
     this.enabled = enabled;
     this.syncPanel(space, panel, body, enabled);
@@ -196,22 +198,24 @@ export default class Tabs extends View {
     if (top && top === bottom) run("layout.hide", { id: "panel-low" });
     const panelButton = (id, label, icon, count = 0, color = false) => {
       const on = top === id, onLow = bottom === id && !on;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      // Icon only; the name and its key are in the tooltip.
+      return h_flex().id(`panel-${id}`).h(26).px(6).gap(4).flex_none().items_center().rounded(6)
+        .tooltip(PANEL_KEY[id] ? `${label} (${PANEL_KEY[id]})` : label)
         .text_size(14).bg(on || onLow ? t.selected : t.chrome).text_color(on || onLow ? t.foreground : t.muted)
         .when(onLow, (el) => el.border_b(2).border_color(t.accent))
         .hover(s => s.bg(t.hover)).on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.shift = Boolean(e.modifiers?.shift); })
-        .on_click((e) => this.togglePanel(id, e?.modifiers?.shift ?? this.shift)).child(color ? image(icon).size(16) : svg(icon).size(14)).child(label)
-        .when(Boolean(PANEL_KEY[id]), (el) => el.child(div().text_size(11).text_color(t.dim).child(`(${PANEL_KEY[id]})`)))
+        .on_click((e) => this.togglePanel(id, e?.modifiers?.shift ?? this.shift)).child(color ? image(icon).size(16) : svg(icon).size(14))
         .when(count > 0, (el) => el.child(div().flex_none().px(5).h(16).min_w(16).flex().items_center().justify_center().rounded(8).bg(t.blocked)
           .text_size(11).font_bold().text_color(inkOn(t.blocked)).child(count > 99 ? "99+" : String(count))));
     };
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", tr("Files"), "mods/tabs-big/icons/files.svg", 0, true)))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", tr("Changes"), "mods/tabs-big/icons/changes.svg", 0, true)))
-      .children(ray.map((p) => panelButton(p.id, tr(p.label), p.icon, p.count ? Number(shared(p.count)) || 0 : 0, p.color)))
+      // + right after the last tab, inside the scroll (a scroll area takes all the width).
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item))
+        .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
+      .when(enabled.includes("files") && buttonOn("files"), el => el.child(panelButton("files", tr("Files"), "mods/tabs-big/icons/files.svg", 0, true)))
+      .when(enabled.includes("changes") && buttonOn("changes"), el => el.child(panelButton("changes", tr("Changes"), "mods/tabs-big/icons/changes.svg", 0, true)))
+      .children(ray.filter((p) => buttonOn(p.id)).map((p) => panelButton(p.id, tr(p.label), p.icon, p.count ? Number(shared(p.count)) || 0 : 0, p.color)))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-big/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-big/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-big/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

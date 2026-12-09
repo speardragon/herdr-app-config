@@ -45,5 +45,6 @@
       "helpers": "show",
       "pane_gaps": "off"
     }
-  }
+  },
+  "updates": "notify"
 }

@@ -149,7 +149,6 @@
   --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --stripes: repeating-linear-gradient(135deg, #ffffff06 0 6px, transparent 6px 12px);
 }
-
 /* Text tints over the ground: white on the dark themes, black on light. */
 :root,
 [data-theme] {
@@ -12909,11 +12908,14 @@ function spaceMark(name) {
   return html`<span class="sp-mark" style="${space?.text ? "" : `background:${tint};color:${LF.inkOn(tint)}`}">${letter}</span>`;
 }
 
+// This machine's agents only: other machines' are reached from 전체 현황.
+const railAgents = () => DB.roster.roots.map((id) => DB.roster.nodes[id]).filter((a) => !a.machine);
+
 function railGroups() {
-  const agents = DB.roster.roots.map((id) => DB.roster.nodes[id]);
+  const agents = railAgents();
   if (STATE.railGroup === "space") {
-    const bySpace = groupBy(agents, (a) => (a.machine ? `${a.machine} · ${a.space}` : a.space));
-    // The app's own order first (empty spaces too), then spaces it doesn't list (other machines').
+    const bySpace = groupBy(agents, (a) => a.space);
+    // The app's own order first (empty spaces too), then spaces it doesn't list.
     const named = (LIVE.spaces ?? []).map((sp) => sp.name).filter(Boolean);
     const order = [...new Set([...named, ...Object.keys(bySpace)])];
     return order.map((space) => ({ key: space, label: space, cls: "", list: bySpace[space] ?? [], mark: spaceMark(space) }));
@@ -12945,9 +12947,9 @@ function spaceGroup(g) {
 function railView() {
   const groups = railGroups();
   const machines = groupBy(DB.agents.filter((a) => !a.sub), (a) => a.machine || "");
-  const subs = DB.agents.filter((a) => a.sub && a.state === "live").length;
+  const subs = DB.agents.filter((a) => a.sub && a.state === "live" && !a.machine).length;
   return html`<div class="rail-head">
-      <span class="rail-title grow">에이전트<b>${DB.roster.roots.length}</b>${subs ? html`<small class="dim"> · 하위 ${subs}</small>` : ""}</span>
+      <span class="rail-title grow">에이전트<b>${railAgents().length}</b>${subs ? html`<small class="dim"> · 하위 ${subs}</small>` : ""}</span>
       <button class="follow ${STATE.followFocus ? "on" : ""}" data-action="follow-focus" aria-pressed="${STATE.followFocus}" title="${STATE.followFocus ? "Herdr에서 포커스한 에이전트를 따라가요 (끄려면 클릭)" : "Herdr 포커스를 따라가지 않아요 (켜려면 클릭)"}">${icon("link", 12)} 포커스</button>
       <div class="seg" role="group" aria-label="묶는 방식">
         <button data-action="rail-group" data-value="status" aria-pressed="${STATE.railGroup === "status"}" title="급한 순서">${icon("clock", 12)}</button>
@@ -13336,7 +13338,6 @@ document.addEventListener("keydown", (e) => {
 
 const OA_ROWS = 30; // steps drawn per turn; more on request
 const OA_TURNS = 6; // earlier turns listed; more on request
-const OA_ANSWER_CLIP = 900; // characters of the last answer shown before "전체 보기"
 
 const OA_SPLIT_MIN = 600; // lens width (px) from which the picked step sits beside the list
 const OA_SIDE_FLOOR = 520; // below this, never side by side, whatever was chosen
@@ -13492,7 +13493,7 @@ function oaLiveSubs(a) {
 }
 
 // The strip on top. Working: the running call and its last line of output. Waiting on you: the
-// question. Otherwise: the last answer, readable in full.
+// question. At rest: nothing (the answer is the newest turn's first step).
 function oaNow(a) {
   const c = currentCall(a.id);
   const lastReply = repliesOf(a.id).slice(-1)[0];
@@ -13520,21 +13521,8 @@ function oaNow(a) {
   if (!lastReply) {
     return c ? html`<section class="oa-now rest" aria-label="마지막 호출"><div class="oa-now-line"><span class="oa-ic">${callStatusIcon(c, 14)}</span><span class="oa-lbl">마지막 호출</span><button class="oa-now-call" ${oaOpenAttrs(a.id, `c:${c.id}`, `oa:${c.id}`, false)}><span class="oa-kind" style="color:${kindColor(c)}">${toolIcon(c, 13)}</span><span class="oa-tool">${toolTitle(c)}</span><span class="oa-target truncate">${toolTarget(c)}</span></button><span class="oa-dur num">${relTime(c.ts)}</span></div>${oaLiveSubs(a)}</section>` : "";
   }
-  const key = `oa:ans:${a.id}`;
-  const long = lastReply.text.length > OA_ANSWER_CLIP || lastReply.text.split("\n").length > 16;
-  const open = STATE.openFolds.has(key);
-  return html`<section class="oa-now rest" aria-label="마지막 답변">
-    <div class="oa-now-line">
-      <span class="oa-ic">${statusGlyph(a, 13)}</span>
-      <span class="oa-lbl">마지막 답변</span>
-      <span class="oa-when num">${clock(lastReply.ts)} · <span data-rel="${lastReply.ts}">${relTime(lastReply.ts)}</span></span>
-      <span class="grow"></span>
-      <button class="btn ghost sm" data-action="open-prompt" data-agent="${a.id}" data-prompt="${lastReply.turn}">${icon("message", 12)} 대화에서 보기</button>
-    </div>
-    <div class="oa-answer ${long && !open ? "clip" : ""}">${md(lastReply.text, { numbers: new Map() })}</div>
-    ${long ? html`<button class="oa-more" data-action="unfold" data-fold="${key}" aria-expanded="${open}">${icon(open ? "chevron-up" : "chevron-down", 12)} ${open ? "접기" : "전체 보기"}</button>` : ""}
-    ${oaLiveSubs(a)}
-  </section>`;
+  const subs = oaLiveSubs(a);
+  return subs ? html`<section class="oa-now rest" aria-label="실행 중인 하위 에이전트">${subs}</section>` : "";
 }
 
 // The side pane (wide panes): the picked step in full. A call is drawn as the 도구 호출 lens

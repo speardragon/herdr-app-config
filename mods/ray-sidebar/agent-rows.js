@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import { openInDash } from "./cc-popup.js";
 import { colorOf, MENU } from "./agent-color.js";
-import { icon, kidStatus, statusMark, RANK } from "./agents.js";
+import { icon, kidStatus, statusMark, RANK, paneName } from "./agents.js";
 import { tr } from "./i18n/i18n.js";
 
 const AGENT_H = 32;
@@ -62,7 +62,7 @@ function pin(v, t, a, color) {
 }
 
 // On a hovered kept sub-agent (one given a pane): parks it. The pane goes, it
-// keeps running, and its row says (b) again.
+// keeps running, and its logo goes back in its box (boxed).
 function park(t, terminal) {
   return div().id(`park-${terminal}`).flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer()
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -72,6 +72,18 @@ function park(t, terminal) {
       run("terminal.park", { terminal });
     })
     .child(svg("mods/workspace-chrome/layers.svg").size(13));
+}
+
+// On a hovered parked sub-agent (no pane): keeps it, in a tab of its own.
+function keep(t, terminal) {
+  return div().id(`keep-${terminal}`).flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip(tr("Keep: give it a tab of its own"))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      run("terminal.keep", { terminal });
+    })
+    .child(svg("mods/ray-sidebar/keep.svg").size(13));
 }
 
 // o: { x, last, name, subs, listed, since (ms, 0: unknown), now }
@@ -108,13 +120,22 @@ export function agentRow(v, t, a, o) {
       .child(statusMark(t, a.status, false, o.bg)));
 }
 
+// A parked sub-agent's logo: in a box of the text color (white on dark themes), the same 14px as a logo.
+// - null without a logo: the row says (b) instead.
+function boxed(t, logo) {
+  if (!logo) return null;
+  return div().size(14).flex_none().flex().items_center().justify_center().rounded(3)
+    .border_1().border_color(t.foreground).child(logo);
+}
+
 // A sub-agent under its agent. o: { x, through, listed, shown, pane, mate }
 // `mate`: no sub-agent but a pane split in a kept one's tab: nothing to park.
-// `pane`: its pane once kept (terminal.keep). It stays here, without the (b);
+// `pane`: its pane once kept (terminal.keep). It stays here, its logo unboxed;
 // a click goes to the pane instead of peeking.
 export function subRow(v, t, s, o) {
   const k = s.t;
-  const pic = icon(k.program, 14, t.foreground);
+  // Parked (no pane): the logo smaller, in a box.
+  const pic = o.pane ? icon(k.program, 14, t.foreground) : boxed(t, icon(k.program, 10, t.foreground));
   const on = k.address === o.shown || Boolean(o.pane?.focused);
   const hovered = v.hovered === k.address;
   return h_flex().id(`sub-${k.address}`).h(SUB_H).flex_none().items_center()
@@ -135,11 +156,12 @@ export function subRow(v, t, s, o) {
         .when(Boolean(l), (el) => el.border_l(1.5).border_color(lineColor(t)))
         .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6))))
       // Without a pane: running in the background, seen by peeking.
-      .when(!o.pane, (el) => el.child(div().flex_none().mr(5).text_color(t.dim).child("(b)")))
+      .when(!o.pane && !pic, (el) => el.child(div().flex_none().mr(5).text_color(t.dim).child("(b)")))
       .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
-      .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(o.tabName || k.name || k.template || k.program?.name || k.address))
+      .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(paneName(o.pane, k) || o.tabName || k.name || k.template || k.program?.name || k.address))
       .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
       .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
+      .when(hovered && !o.pane, (el) => el.child(div().mr(4).child(keep(t, k.address))))
       .child(statusMark(t, kidStatus(k, o.listed), true, o.bg)));
 }
 
@@ -171,7 +193,7 @@ export function ccRow(v, t, s, o) {
 const leaf = (cwd) => (cwd ?? "").replace(/\/+$/, "").split("/").pop() || (cwd ? "/" : "");
 
 export function termRow(t, p, o) {
-  const name = o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
+  const name = p.name || o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
   return h_flex().id(`term-${p.pane}`).h(SUB_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: !o.last, tick: true })))
     .child(h_flex().id(`term-pill-${p.pane}`).flex_1().min_w(0).h(SUB_H - 1).px(6).gap(8).rounded(7).items_center().text_size(14)

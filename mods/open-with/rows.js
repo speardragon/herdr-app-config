@@ -47,5 +47,5 @@ export function appRow(app, index, state, on, t) {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); on.remove(index, cx); })
       .child("×"))
-    .child(div().w(14).flex_none().text_size(13).text_color(t.dim).child(index < 9 ? String(index + 1) : ""));
+    .child(div().w(26).flex_none().text_right().whitespace_nowrap().text_size(13).text_color(t.dim).child(index < 9 ? `⌘${index + 1}` : ""));
 }

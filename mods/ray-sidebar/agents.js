@@ -28,11 +28,19 @@ function title(tab, l) {
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
 
-// address -> the name an agent's row shows under its space: a tab someone
+/** The name someone gave a pane (pane.rename), or null.
+ *  - Not when it only repeats the terminal's own core name (a sub-agent's). */
+export function paneName(pane, terminal) {
+  return pane?.name && pane.name !== terminal?.name ? pane.name : null;
+}
+
+// address -> the name an agent's row shows under its space: a pane or tab someone
 // named or the agent's own title; for an automatic tab number, the program.
 export function names(list, tabs) {
   const all = panes();
   const label = (a) => {
+    const named = paneName(all.find((p) => p.pane === a.pane), a);
+    if (named) return named;
     const tab = tabs.find((x) => x.id === a.tab);
     return tab ? title(tab, lead(tab, all)) : a.title || a.program?.name || "";
   };

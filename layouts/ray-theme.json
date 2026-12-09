@@ -43,16 +43,6 @@
           "size": {
             "px": 56
           }
-        },
-        {
-          "id": "sidebar-footer",
-          "type": "block",
-          "content": {
-            "mod": "ray-sidebar-footer"
-          },
-          "size": {
-            "px": 60
-          }
         }
       ],
       "size": {

@@ -7,8 +7,9 @@
 //   that reads its commands through a pipe (Codex) has no output to show here.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle, Scrollbar } from "gpui-base";
-import { agents, checking, closeOverlay, layout, openOverlay, panes, props, run, settings, spaces, theme, window as appWindow } from "herdr";
+import { v_flex, h_flex, ScrollHandle, Scrollbar, InputState, Input } from "gpui-base";
+import { agents, checking, closeOverlay, focused, layout, openOverlay, panes, pickFolder, props, run, settings, spaces, terminals, theme, window as appWindow } from "herdr";
+import { launch, launched, close, recent, forgetRecent, tilde } from "./launch.js";
 import { store, poll, readOutput, stop } from "./procs.js";
 import { tr } from "./i18n/i18n.js";
 import { runs } from "./highlight.js";
@@ -77,6 +78,15 @@ export default class Procs extends View {
     this.height = 0; // the panel's height
     this.listH = Number(localStorage.getItem("list-height")) || null; // null: half
     this.drag = null;
+    // The "+ Run" form: where, and what.
+    this.composing = false;
+    this.starting = false;
+    this.launchError = null;
+    this.waitFor = null; // a terminal just started: picked once its command shows up
+    this.where = InputState.new({ placeholder: tr("Folder, e.g. ~/dev/app") });
+    this.what = InputState.new({ placeholder: tr("Command, e.g. npm run dev") });
+    this.where.on("submit", () => this.what.focus());
+    this.what.on("submit", (_e, cx) => this.start(cx));
     if (checking()) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);
@@ -86,6 +96,8 @@ export default class Procs extends View {
     if (this.big ? appWindow()?.visible === false : !shown()) return;
     cx.spawn(async (cx) => {
       if (Date.now() - store.at >= POLL_MS) await poll();
+      const started = this.waitFor && store.running.find((f) => f.address === this.waitFor);
+      if (started) { this.pick(started.key); this.waitFor = null; }
       if (!this.big && !this.item() && store.running.length) this.pick(store.running[0].key);
       const item = this.item();
       if (item && !this.reading) {
@@ -127,7 +139,8 @@ export default class Procs extends View {
     const space = spaces().find((s) => s.id === agent?.space) ?? spaces().find((s) => (s.tabs ?? []).some((t) => t.id === pane?.tab));
     if (space && !space.active) run("space.select", { id: space.id });
     if (agent) run("agent.focus", { terminal: item.address });
-    else run("pane.focus", { terminal: item.address });
+    else if (pane) run("pane.focus", { terminal: item.address });
+    else run("terminal.peek", { terminal: item.address }); // a shell this panel started: no pane
   }
 
   expand(item) {
@@ -135,6 +148,90 @@ export default class Procs extends View {
     const width = Math.max(640, Math.min(1200, Math.round((w?.width ?? 1400) * 0.8)));
     const height = Math.max(420, Math.min(860, Math.round((w?.height ?? 900) * 0.8)));
     openOverlay({ mod: "ray-procs", kind: "dialog", width, height, props: { view: "big", key: item.key } });
+  }
+
+  // ---- run a command ----------------------------------------------------------
+
+  openForm(cx, entry = null) {
+    this.composing = true;
+    this.launchError = null;
+    const cwd = entry?.cwd ?? (this.where.value().trim() || tilde(focused()?.cwd ?? terminals().find((k) => k.address === focused()?.terminal)?.cwd ?? "~"));
+    this.where.set_value(cwd);
+    this.what.set_value(entry?.command ?? "");
+    this.what.focus();
+    cx.notify();
+  }
+
+  start(cx, entry = null) {
+    const cwd = entry?.cwd ?? this.where.value().trim();
+    const command = entry?.command ?? this.what.value().trim();
+    if (!command || this.starting) return;
+    this.starting = true;
+    this.launchError = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        this.waitFor = await launch(cwd || "~", command, new Set(store.running.map((f) => f.address)));
+        this.composing = false;
+        this.what.set_value("");
+      } catch (e) {
+        this.launchError = String(e?.message ?? e);
+      }
+      this.starting = false;
+      store.at = 0; // poll at once
+      this.tick(cx);
+      cx.notify();
+    });
+  }
+
+  field(t, label, child) {
+    return h_flex().gap(8).items_center()
+      .child(div().w(44).flex_none().text_size(11.5).text_color(t.dim).child(label))
+      .child(child);
+  }
+
+  form(t) {
+    const mono = settings().font_family ?? "JetBrains Mono";
+    const box = (el) => h_flex().flex_1().min_w(0).h(30).px(8).gap(6).items_center().rounded(7).border_1().border_color(t.border).bg(t.background)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(el);
+    const recents = recent();
+    return v_flex().flex_none().px(12).py(10).gap(8).border_b(1).border_color(t.border).bg(t.hover)
+      .child(this.field(t, tr("Where"), h_flex().flex_1().min_w(0).gap(6)
+        .child(box(Input.new(this.where).flex_1().h_full().text_size(12.5).text_color(t.foreground)))
+        .child(this.button(t, "run-pick", tr("Choose…"), (_e, cx) => {
+          cx.spawn(async (cx) => {
+            const dir = await pickFolder({ prompt: tr("Run here") });
+            if (dir) this.where.set_value(tilde(dir));
+            this.what.focus();
+            cx.notify();
+          });
+        }))))
+      .child(this.field(t, tr("Command"), box(h_flex().flex_1().min_w(0).h_full().gap(6).items_center()
+        .child(div().flex_none().text_color(t.dim).font_family(mono).text_size(12.5).child("$"))
+        .child(Input.new(this.what).flex_1().h_full().font_family(mono).text_size(12.5).text_color(t.foreground)))))
+      .when(Boolean(this.launchError), (el) => el.child(div().text_size(11.5).text_color(t.blocked).child(this.launchError)))
+      .child(h_flex().gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(tr("Runs in a hidden terminal; Enter starts it.")))
+        .child(this.button(t, "run-cancel", tr("Cancel"), (_e, cx) => { this.composing = false; this.launchError = null; cx.notify(); }))
+        .child(div().id("run-start").flex_none().px(10).h(24).flex().items_center().rounded(6).text_size(12).font_medium().cursor_pointer()
+          .bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.9))
+          .on_click((_e, cx) => this.start(cx))
+          .child(this.starting ? tr("Starting…") : `▶ ${tr("Run")}`)))
+      .when(recents.length > 0, (el) => el.child(v_flex().gap(2).pt(2)
+        .child(div().text_size(11).font_semibold().text_color(t.dim).child(tr("Recent")))
+        .children(recents.map((r, i) => h_flex().id(`recent-${i}`).h(26).px(6).gap(8).items_center().rounded(6).cursor_pointer()
+          .hover((s) => s.bg(t.selected))
+          .tooltip(tr("Click: fill in · ▶: run now"))
+          .on_click((_e, cx) => { this.where.set_value(r.cwd); this.what.set_value(r.command); this.what.focus(); cx.notify(); })
+          .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(12).text_color(t.foreground).child(r.command))
+          .child(div().flex_none().max_w(120).truncate().text_size(11).text_color(t.dim).child(r.cwd))
+          .child(div().id(`recent-run-${i}`).flex_none().px(5).rounded(4).text_size(11).text_color(t.accent).hover((s) => s.bg(`${t.accent}26`))
+            .on_click((_e, cx) => { cx.stop_propagation(); this.start(cx, r); })
+            .child("▶"))
+          .child(div().id(`recent-x-${i}`).flex_none().px(4).rounded(4).text_size(11).text_color(t.dim).hover((s) => s.text_color(t.foreground))
+            .tooltip(tr("Remove from recent"))
+            .on_click((_e, cx) => { cx.stop_propagation(); forgetRecent(r); cx.notify(); })
+            .child("✕"))))));
   }
 
   // ---- list -------------------------------------------------------------------
@@ -192,7 +289,13 @@ export default class Procs extends View {
 
   actions(t, item) {
     const done = Boolean(item.ended);
+    const mine = launched()[item.address];
     return h_flex().flex_none().gap(6).items_center()
+      .when(done && Boolean(mine), (el) => el
+        .child(this.button(t, "proc-rerun", `↻ ${tr("Run again")}`, (_e, cx) => this.start(cx, { cwd: tilde(mine.cwd), command: item.command })))
+        .child(this.button(t, "proc-close", tr("Close terminal"), (_e, cx) => {
+          cx.spawn(async (cx) => { await close(item.address); store.finished = store.finished.filter((f) => f.address !== item.address); cx.notify(); });
+        })))
       .child(this.button(t, "proc-go", tr("Go to terminal"), () => { this.goTo(item); if (this.big) closeOverlay(props().overlay); }))
       .when(!done, (el) => el.child(this.button(t, "proc-stop", this.confirming ? tr("Stop it?") : tr("Stop"), (_e, cx) => {
         if (!this.confirming) {
@@ -296,9 +399,16 @@ export default class Procs extends View {
         .child(v_flex().flex_1().min_h(0).p(12).child(this.lines(t, 13))));
   }
 
+  // About what form() takes: its rows, the error line, the recent runs.
+  formHeight() {
+    if (!this.composing) return 0;
+    const n = recent().length;
+    return 121 + (this.launchError ? 26 : 0) + (n ? 26 + n * 28 : 0);
+  }
+
   // The list's height: dragged, kept within room for both halves.
   listHeight() {
-    const room = Math.max(0, this.height - HEADER_H - SPLIT_H);
+    const room = Math.max(0, this.height - HEADER_H - SPLIT_H - this.formHeight());
     const want = this.listH ?? room / 2;
     return Math.round(Math.max(MIN_LIST, Math.min(want, room - MIN_OUTPUT)));
   }
@@ -345,8 +455,14 @@ export default class Procs extends View {
         .child(div().flex_none().font_semibold().child(tr("Running commands")))
         .when(store.running.length > 0, (el) => el.child(div().px(6).h(18).flex().items_center().rounded(9).bg(t.hover).text_size(11.5).text_color(t.muted).child(String(store.running.length))))
         .child(div().flex_1())
+        .child(div().id("run-new").flex_none().px(8).h(24).flex().items_center().gap(4).rounded(6).cursor_pointer().text_size(12).font_medium()
+          .text_color(this.composing ? t.foreground : t.accent).bg(this.composing ? t.selected : `${t.accent}1a`).hover((s) => s.bg(`${t.accent}33`))
+          .tooltip(tr("Run a command in a folder"))
+          .on_click((_e, cx) => { if (this.composing) { this.composing = false; cx.notify(); } else this.openForm(cx); })
+          .child(`+ ${tr("Run")}`))
         .child(div().text_size(11.5).text_color(store.error ? t.blocked : t.dim).when(Boolean(store.error), (el) => el.id("procs-error").tooltip(store.error))
           .child(store.error ? tr("Couldn't read") : tr("This computer"))))
+      .when(this.composing, (el) => el.child(this.form(t)))
       .child(v_flex().when(this.height > 0, (el) => el.h(this.listHeight()).flex_none()).when(!this.height, (el) => el.flex_1()).min_h(0).child(this.list(t)))
       .child(this.splitter(t))
       .child(v_flex().flex_1().min_h(0).child(this.outputPane(t, item)));

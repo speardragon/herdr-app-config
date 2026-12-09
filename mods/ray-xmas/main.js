@@ -2,7 +2,7 @@
 // from layouts/ray-theme.json (so it never drifts from it) and switches to it.
 // Three shapes, by props().view:
 // - "toggle": the status-bar tree. Also takes the commands on / off / toggle.
-// - "snow": a floating tree button (click: off). A floating block isn't clipped
+// - "snow": a floating 1px anchor, no button. A floating block isn't clipped
 //   like a layout block, so its flakes overflow over the whole window; they take
 //   no clicks. A window overlay would do the same but takes the layout's clicks.
 // - "lights": a strip of twinkling bulbs.
@@ -181,10 +181,7 @@ export default class Xmas extends View {
       const across = at.vertical ? (at.edge === "right" ? "end" : "start") : at.align;
       const down = at.vertical ? at.align : at.edge === "top" ? "start" : "end";
       const from = (side, span) => (side === "start" ? -60 : side === "center" ? -span / 2 : 60 - span);
-      return div().id("xmas-snow").relative().size(24).flex().items_center().justify_center().cursor_pointer()
-        .tooltip("Christmas theme: on (click to turn off)")
-        .on_click(() => turn(false))
-        .child(svg(here("tree.svg")).size(17).text_color("#5fd38d"))
+      return div().id("xmas-snow").relative().size(1)
         .child(div().absolute().left(from(across, FIELD_W)).top(from(down, FIELD_H))
           .children(this.flakes.map((f, i) => flake(f, i, this.height))));
     }

@@ -1,6 +1,6 @@
 // The sidebar's usage box (view "rings") and a provider's detail popup (view "detail").
 // - A ring a limit: outer the 5-hour window, then the week, then a model's own (Fable).
-//   A ring shows what is LEFT, green → yellow → red as it runs out.
+//   A ring shows what is LEFT, green → orange → red as it runs out.
 // - A provider with nothing to show (not installed, not signed in, no report) is gray;
 //   clicking it opens a terminal tab that installs it or signs in.
 
@@ -29,10 +29,10 @@ const ICON = 14;
 export const RINGS_HEIGHT = RING + 26;
 
 const GREEN = "#98C379";
-const YELLOW = "#E5C07B";
+const ORANGE = "#E5935A";
 const RED = "#E06C75";
 const left = (r) => (r.used === null ? null : Math.max(0, 100 - r.used));
-const tone = (pct) => (pct === null ? null : pct >= 50 ? GREEN : pct >= 20 ? YELLOW : RED);
+const tone = (pct) => (pct === null ? null : pct >= 50 ? GREEN : pct >= 20 ? ORANGE : RED);
 
 /** A provider has something to show when it reports at least one limit. */
 export const live = (p) => Boolean(p?.rows?.length);

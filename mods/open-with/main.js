@@ -4,11 +4,11 @@
 // cmd-숫자(keys.json의 "mod:open-with"), 또는 클릭. Esc는 닫기.
 // 목록은 핸들(⋮⋮)을 끌어 순서를 바꾸고, "앱 추가"로 등록하고, ×로 뺀다
 // (shared "open-with.apps"). 여는 일은 `open -a <앱> <경로>`를 이 컴퓨터에서 실행한다.
-// 입력창 오른쪽 폴더 아이콘은 시스템 파일 선택 창(pickFiles)으로 경로를 채운다.
+// 입력창 오른쪽 파일·폴더 아이콘은 시스템 선택 창(pickFiles, pickFolder)으로 경로를 채운다.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, focused, home, props, closeOverlay, theme, notify, nextCommand, pickFiles } from "herdr";
+import { exec, focused, home, props, closeOverlay, theme, notify, nextCommand, pickFiles, pickFolder } from "herdr";
 import { appIndexForDigit, moveItem, removeAt, upsertApp } from "./apps.js";
 import { loadApps, saveApps, resetApps, deleteIcon, pickApp } from "./store.js";
 import { removeWhitespace, resolveTarget } from "./path.js";
@@ -150,18 +150,19 @@ export default class OpenWith extends View {
     });
   }
 
-  // 시스템 파일 선택 창 — 고른 경로를 입력창에 채운다(취소하면 그대로).
-  pick(cx) {
+  // 시스템 선택 창 — 고른 경로를 입력창에 채운다(취소하면 그대로).
+  // - 시스템 창이 파일용·폴더용으로 나뉘어 있어 버튼도 둘 (kind: "file" | "folder")
+  pick(cx, kind) {
     if (this.state.picking) return;
-    this.patch({ picking: true });
+    this.patch({ picking: kind });
     cx.spawn(async (cx) => {
       try {
-        const paths = await pickFiles({ prompt: "선택" });
-        if (paths?.[0]) this.setText(paths[0]);
+        const path = kind === "folder" ? await pickFolder({ prompt: "선택" }) : (await pickFiles({ prompt: "선택" }))?.[0];
+        if (path) this.setText(path);
       } catch (error) {
-        notify({ title: "파일을 고르지 못했습니다", body: String(error?.message ?? error), level: "error" });
+        notify({ title: kind === "folder" ? "폴더를 고르지 못했습니다" : "파일을 고르지 못했습니다", body: String(error?.message ?? error), level: "error" });
       }
-      this.patch({ picking: false });
+      this.patch({ picking: null });
       this.input.focus();
       cx.notify();
     });
@@ -214,14 +215,19 @@ export default class OpenWith extends View {
         // 입력창 뒤에 흐린 글자를 두고, 입력창은 바탕 없이 그 위에 올린다.
         .child(h_flex().relative().flex_1().min_w(0).h(36).rounded(9).border_1()
           .border_color(inputFocused ? t.accent : t.input).bg(t.background).text_size(12.8)
-          .when(!text, (el) => el.child(h_flex().absolute().left(0).right(34).top(0).bottom(0).px(10).items_center()
+          .when(!text, (el) => el.child(h_flex().absolute().left(0).right(64).top(0).bottom(0).px(10).items_center()
             .child(div().min_w(0).truncate().text_color(t.dim).opacity(PLACEHOLDER_OPACITY).child(defaultDir))))
           .child(Input.new(this.input).flex_1().min_w(0).h_full().px(10).text_color(t.foreground))
-          .child(h_flex().id("ow-pick").size(28).mr(4).flex_none().items_center().justify_center().rounded(7).cursor_pointer()
+          .child(h_flex().id("ow-pick-file").size(28).flex_none().items_center().justify_center().rounded(7).cursor_pointer()
             .hover((s) => s.bg(t.hover))
             .tooltip("파일 선택")
-            .on_click((_e, cx) => this.pick(cx))
-            .child(svg("mods/open-with/folder.svg").size(15).flex_none().text_color(picking ? t.accent : t.muted))))
+            .on_click((_e, cx) => this.pick(cx, "file"))
+            .child(svg("mods/workspace-chrome/file-text.svg").size(15).flex_none().text_color(picking === "file" ? t.accent : t.muted)))
+          .child(h_flex().id("ow-pick-folder").size(28).mr(4).flex_none().items_center().justify_center().rounded(7).cursor_pointer()
+            .hover((s) => s.bg(t.hover))
+            .tooltip("폴더 선택")
+            .on_click((_e, cx) => this.pick(cx, "folder"))
+            .child(svg("mods/open-with/folder.svg").size(15).flex_none().text_color(picking === "folder" ? t.accent : t.muted))))
         .child(h_flex().id("ow-strip").h(36).px(12).flex_none().items_center().rounded(9).border_1().border_color(t.input)
           .bg(t.raised).text_size(12.5).font_medium().cursor_pointer()
           .text_color(/\s/.test(text) ? t.foreground : t.dim)

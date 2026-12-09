@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout, nextCommand } from "herdr";
 import { tr } from "./i18n/i18n.js";
 
 function find(node, id) {
@@ -25,6 +25,13 @@ function toggleSidebar() {
 }
 
 export default class WorkspaceChrome extends View {
+  // `workspace-chrome-big.rail` (keys.json): the same as the header's sidebar button.
+  init(_props, cx) {
+    cx.spawn(async () => {
+      for (;;) if ((await nextCommand()) === "rail") toggleSidebar();
+    });
+  }
+
   button(id, label, action) {
     const t = theme();
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))

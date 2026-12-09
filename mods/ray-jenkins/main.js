@@ -150,7 +150,8 @@ export default class Jenkins extends View {
   // else a quiet "Jenkins". null: nothing to show.
   chipParts() {
     const { state } = store.list;
-    if (state === "missing" || state === "loading") return null;
+    // Turned off in ray-toggles: no chip, the watching goes on.
+    if (state === "missing" || state === "loading" || (shared("ray.menus.hidden") ?? []).includes("bar:jenkins")) return null;
     if (state === "offline") return [["off", "Jenkins –"]];
     const rows = this.rows();
     const running = rows.filter((r) => r.kind === "running");
@@ -181,6 +182,8 @@ export default class Jenkins extends View {
   chip(t) {
     const { state, error } = store.list;
     const parts = this.chipParts();
+    // The block's width follows at once when the chip is turned off or on.
+    if (Boolean(parts) !== this.chipShown) { this.chipShown = Boolean(parts); this.fit(); }
     if (!parts) return div();
     const rows = this.rows();
     const running = rows.filter((r) => r.kind === "running");
