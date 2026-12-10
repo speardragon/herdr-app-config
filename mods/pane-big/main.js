@@ -10,7 +10,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, terminals, props, run, openOverlay, theme, home, exec } from "herdr";
+import { panes, spaces, terminals, props, run, openOverlay, theme, home, exec } from "herdr";
 import { tr } from "./i18n/i18n.js";
 import { openUrl } from "./lib/github.js";
 import { peek, refresh } from "./devinfo.js";
@@ -129,7 +129,9 @@ export default class Pane extends View {
     const t = theme();
     const p = this.me();
     if (!p) return div();
-    const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || tr("shell");
+    // As the sidebar names it: the pane's own name, then its tab's (a tab of one pane only: split, every header would repeat it).
+    const tab = spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === p.tab);
+    const name = p.name || (tab?.named && tab.panes === 1 && tab.name) || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || tr("shell");
     const pic = icon(p.program, 14, t.dim);
     const st = p.status;
     const pane = p.pane;

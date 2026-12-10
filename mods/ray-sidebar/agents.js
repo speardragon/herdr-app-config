@@ -34,15 +34,31 @@ export function paneName(pane, terminal) {
   return pane?.name && pane.name !== terminal?.name ? pane.name : null;
 }
 
-// address -> the name an agent's row shows under its space: a pane or tab someone
-// named or the agent's own title; for an automatic tab number, the program.
+/** The name a person gave what a pane shows, the one that goes with it when it
+ *  moves to another tab: its own (pane.rename), else its tab's while it is the
+ *  tab's only pane. Null: nobody named it. */
+export function givenName(pane, tabs, all = panes()) {
+  if (!pane) return null;
+  if (pane.name) return pane.name;
+  const tab = tabs.find((x) => x.id === pane.tab);
+  return tab?.named && all.filter((p) => p.tab === pane.tab).length === 1 ? tab.name : null;
+}
+
+// address -> the name an agent's row shows under its space. In order:
+// - the pane's own name (pane.rename)
+// - alone in its tab: the tab's name, or the agent's title when nobody named the tab
+// - sharing its tab: the agent's own title (the tab's name is the tab's, not each pane's)
+// - no telling title: the program
 export function names(list, tabs) {
   const all = panes();
   const label = (a) => {
-    const named = paneName(all.find((p) => p.pane === a.pane), a);
+    const own = all.find((p) => p.pane === a.pane);
+    const named = paneName(own, a);
     if (named) return named;
     const tab = tabs.find((x) => x.id === a.tab);
-    return tab ? title(tab, lead(tab, all)) : a.title || a.program?.name || "";
+    if (!tab) return a.title || a.program?.name || "";
+    const shared = all.filter((p) => p.tab === tab.id).length > 1;
+    return shared ? title({ name: a.program?.name ?? "", named: false }, own) : title(tab, lead(tab, all));
   };
   return new Map(list.map((a) => {
     const l = label(a);

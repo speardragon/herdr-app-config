@@ -64,6 +64,7 @@ export default {
   "Park": "Park",
   "Park: take its pane away, it keeps running": "Park — 패널만 없애고 계속 실행",
   "Keep: give it a tab of its own": "Keep — 탭으로 꺼내기",
+  "Split out: give this pane a tab of its own": "분할 해제 — 이 패널을 별도 탭으로",
   "Claude Code sub-agent ({kind}, {model}): {state}": "Claude Code 서브에이전트({kind}, {model}): {state}",
   "running": "실행 중",
   "finished": "끝남",

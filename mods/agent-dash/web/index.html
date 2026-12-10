@@ -8034,7 +8034,7 @@ mark.hit,
   align-self: center;
 }
 
-/* The list and the picked step: side by side on wide panes, the step under the list
+/* The picked step and the list: side by side on wide panes, the step above the list
    otherwise. Either edge is dragged (resize.js); the far side keeps a minimum. */
 .oa-split {
   flex: 1;
@@ -8043,12 +8043,12 @@ mark.hit,
 }
 
 .oa-split.side {
-  grid-template-columns: minmax(0, var(--oa-w, 50%)) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, var(--od-w, 50%)) minmax(300px, 1fr);
 }
 
 .oa-split.stack {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) min(var(--oa-h, 46%), calc(100% - 120px));
+  grid-template-rows: minmax(0, 1fr) min(var(--ol-h, 54%), calc(100% - 120px));
 }
 
 /* The list is measured too: beside the step on a foldable it is narrow on a wide screen. */
@@ -8088,12 +8088,12 @@ mark.hit,
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
 }
 
 .oa-split.stack > .oa-side {
-  border-left: 0;
-  border-top: 1px solid var(--border);
+  border-right: 0;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -12916,7 +12916,8 @@ function railGroups() {
   if (STATE.railGroup === "space") {
     const bySpace = groupBy(agents, (a) => a.space);
     // The app's own order first (empty spaces too), then spaces it doesn't list.
-    const named = (LIVE.spaces ?? []).map((sp) => sp.name).filter(Boolean);
+    // Another machine's space has its machine in the id ("home/sp…") — left out, like its agents
+    const named = (LIVE.spaces ?? []).filter((sp) => !String(sp.id ?? "").includes("/")).map((sp) => sp.name).filter(Boolean);
     const order = [...new Set([...named, ...Object.keys(bySpace)])];
     return order.map((space) => ({ key: space, label: space, cls: "", list: bySpace[space] ?? [], mark: spaceMark(space) }));
   }
@@ -14818,7 +14819,7 @@ function lensBody() {
       const split = a.status !== "offline" && promptsOf(a.id).length > 0;
       OA = { side: split && oaWide(), pick: split ? oaPicked(a.id) : null };
       const list = html`<div class="scroll" data-keep-scroll="ov-${esc(scopeKey())}">${agentOverviewA(a)}</div>`;
-      return split ? html`<div class="oa-split ${OA.side ? "side" : "stack"}">${list}<aside class="oa-side" aria-label="고른 단계" data-keep-scroll="ovside-${esc(oaPickKey())}">${oaDetail(a)}</aside></div>` : list;
+      return split ? html`<div class="oa-split ${OA.side ? "side" : "stack"}"><aside class="oa-side" aria-label="고른 단계" data-keep-scroll="ovside-${esc(oaPickKey())}">${oaDetail(a)}</aside>${list}</div>` : list;
     }
   }
 }
@@ -15057,7 +15058,7 @@ function showTip(target, x, y) {
 // in place as the page re-renders. Its cursor comes from CSS, so it does not flicker, and the
 // pointer is captured while dragging. The widths live in CSS variables on <html>.
 const RZ_KEY = "agent-dash.widths";
-const RZ_LIMITS = { "--rail-w": [200, 440], "--list-w": [260, 640], "--tree-w": [200, 560], "--oa-w": [240, 1600], "--oa-h": [64, 2000] };
+const RZ_LIMITS = { "--rail-w": [200, 440], "--list-w": [260, 640], "--tree-w": [200, 560], "--od-w": [240, 1600], "--ol-h": [64, 2000] };
 // A handle's thickness: wider under a finger (the CSS draws a grip there)
 const rzThick = () => (matchMedia("(pointer: coarse)").matches ? 28 : 14);
 
@@ -15066,11 +15067,11 @@ const RZ_TARGETS = [
   { selector: ".split > .pane-list", name: "--list-w", usable: () => innerWidth > 760 },
   // The changes lens: file explorer | diff.
   { selector: ".dx:not(.no-tree) > .tree-pane", name: "--tree-w", usable: () => innerWidth > 760 },
-  // The overview: steps | the picked step (the right side keeps a minimum width in CSS,
-  // whatever the variable says), or stacked, the step under the list and dragged by its top
+  // The overview: the picked step | steps (the right side keeps a minimum width in CSS,
+  // whatever the variable says), or stacked, the list under the step and dragged by its top
   // edge. `axis: "y"` sizes the element from its bottom up.
-  { selector: ".oa-split.side > .scroll", name: "--oa-w", usable: () => true },
-  { selector: ".oa-split.stack > .oa-side", name: "--oa-h", axis: "y", usable: () => true },
+  { selector: ".oa-split.side > .oa-side", name: "--od-w", usable: () => true },
+  { selector: ".oa-split.stack > .scroll", name: "--ol-h", axis: "y", usable: () => true },
 ];
 
 const rzClamp = (name, px) => Math.min(RZ_LIMITS[name][1], Math.max(RZ_LIMITS[name][0], Math.round(px)));

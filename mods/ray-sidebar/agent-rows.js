@@ -30,6 +30,9 @@ function gutter(t, x, h, { through, tick }) {
     .when(tick, (el) => el.child(div().absolute().left(x).top(mid).w(TICK).h(1).bg(lineColor(t))));
 }
 
+// On the row a dragged pane would split: the right half filled, where it will land.
+const drop = (t) => div().absolute().top(0).bottom(0).right(0).w("50%").rounded(6).bg(`${t.accent}40`);
+
 // The chevron that folds an agent's sub-agents; folded, their count too,
 // colored by the most urgent one.
 function fold(v, t, a, subs, listed) {
@@ -100,11 +103,11 @@ export function agentRow(v, t, a, o) {
   const color = colorOf(a.address);
   return h_flex().id(`ag-${a.address}`).h(AGENT_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, AGENT_H, { through: !o.last, tick: true })))
-    .child(h_flex().id(`ag-pill-${a.address}`).flex_1().min_w(0).h(AGENT_H - 1).px(6).gap(8).rounded(7).items_center()
+    .child(h_flex().id(`ag-pill-${a.address}`).relative().flex_1().min_w(0).h(AGENT_H - 1).px(6).gap(8).rounded(7).items_center()
       // Its color, softly; a little stronger when it is the one in view or under the pointer.
       .when(Boolean(color), (el) => el.bg(`${color}${a.focused ? "47" : "26"}`).hover((s) => s.bg(`${color}3D`)))
       .when(!color, (el) => el.when(a.focused, (x) => x.bg(t.selected)).hover((s) => s.bg(t.hover)))
-      .border_1().border_color(a.focused ? t.accent : CLEAR)
+      .border_1().border_color(a.focused || v.paneDrag?.into === a.pane ? t.accent : CLEAR)
       .cursor_pointer()
       .on_hover((on, cx) => {
         if (on) v.hovered = a.address;
@@ -112,9 +115,13 @@ export function agentRow(v, t, a, o) {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_mouse_down("left", (e) => v.pressPane(a.address, a.pane, e))
+      .on_mouse_move((e, cx) => v.paneOver(a.pane, e, cx))
+      .when(v.paneDrag?.into === a.pane, (el) => el.child(drop(t)))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_1().min_w(0).truncate().text_color(idle ? idleText(t) : t.foreground).child(o.name))
       .when(o.subs.length > 0, (el) => el.child(fold(v, t, a, o.subs, o.listed)))
+      .when(Boolean(o.map), (el) => el.child(o.map))
       .when(hovered, (el) => el.child(pin(v, t, a, color)))
       .when(!hovered, (el) => el.child(badge(t, a.address)))
       .child(statusMark(t, a.status, false, o.bg)));
@@ -140,7 +147,7 @@ export function subRow(v, t, s, o) {
   const hovered = v.hovered === k.address;
   return h_flex().id(`sub-${k.address}`).h(SUB_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: o.through, tick: false })))
-    .child(h_flex().id(`sub-pill-${k.address}`).flex_1().min_w(0).h(SUB_H - 1).pl(14).pr(7).rounded(7).items_center().text_size(14)
+    .child(h_flex().id(`sub-pill-${k.address}`).relative().flex_1().min_w(0).h(SUB_H - 1).pl(14).pr(7).rounded(7).items_center().text_size(14)
       .when(on, (el) => el.bg(t.raised))
       .cursor_pointer()
       .hover((st) => st.bg(t.hover))
@@ -149,8 +156,10 @@ export function subRow(v, t, s, o) {
         else if (v.hovered === k.address) v.hovered = null;
         cx.notify();
       })
-      // Under its parent wherever that is: not a row to drag (tabGroup).
-      .on_mouse_down("left", (_e, cx) => { v.drag = null; cx.stop_propagation(); })
+      // Under its parent wherever that is: not a row to drag (tabGroup); with a pane, one to drop on another.
+      .on_mouse_down("left", (e, cx) => { v.drag = null; if (o.pane) v.pressPane(k.address, o.pane.pane, e); cx.stop_propagation(); })
+      .when(Boolean(o.pane), (el) => el.on_mouse_move((e, cx) => v.paneOver(o.pane.pane, e, cx))
+        .when(v.paneDrag?.into === o.pane.pane, (x) => x.border_1().border_color(t.accent).child(drop(t))))
       .on_click(() => (o.pane ? run("pane.focus", { pane: o.pane.pane }) : run("terminal.peek", { terminal: k.address })))
       .children(s.lines.map((l) => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), (el) => el.border_l(1.5).border_color(lineColor(t)))
@@ -159,6 +168,7 @@ export function subRow(v, t, s, o) {
       .when(!o.pane && !pic, (el) => el.child(div().flex_none().mr(5).text_color(t.dim).child("(b)")))
       .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(paneName(o.pane, k) || o.tabName || k.name || k.template || k.program?.name || k.address))
+      .when(Boolean(o.map), (el) => el.child(div().mr(6).child(o.map)))
       .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
       .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
       .when(hovered && !o.pane, (el) => el.child(div().mr(4).child(keep(t, k.address))))
@@ -192,18 +202,22 @@ export function ccRow(v, t, s, o) {
 // what runs in it (or its tab's name, when given), and its folder. o: { x, last, boxed, tabName }
 const leaf = (cwd) => (cwd ?? "").replace(/\/+$/, "").split("/").pop() || (cwd ? "/" : "");
 
-export function termRow(t, p, o) {
+export function termRow(v, t, p, o) {
   const name = p.name || o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
   return h_flex().id(`term-${p.pane}`).h(SUB_H).flex_none().items_center()
     .when(!o.boxed, (el) => el.child(gutter(t, o.x, SUB_H, { through: !o.last, tick: true })))
-    .child(h_flex().id(`term-pill-${p.pane}`).flex_1().min_w(0).h(SUB_H - 1).px(6).gap(8).rounded(7).items_center().text_size(14)
+    .child(h_flex().id(`term-pill-${p.pane}`).relative().flex_1().min_w(0).h(SUB_H - 1).px(6).gap(8).rounded(7).items_center().text_size(14)
       .when(p.focused, (el) => el.bg(t.selected))
-      .border_1().border_color(p.focused ? t.accent : CLEAR)
+      .border_1().border_color(p.focused || v.paneDrag?.into === p.pane ? t.accent : CLEAR)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("pane.focus", { pane: p.pane }))
+      .on_mouse_down("left", (e) => v.pressPane(p.terminal, p.pane, e))
+      .on_mouse_move((e, cx) => v.paneOver(p.pane, e, cx))
+      .when(v.paneDrag?.into === p.pane, (el) => el.child(drop(t)))
       .child(icon(p.program, 14, t.muted) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().text_color(p.focused ? t.foreground : t.muted).child(name))
+      .when(Boolean(o.map), (el) => el.child(o.map))
       .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd))));
 }
 
@@ -219,6 +233,18 @@ export function tabBox(t, x, id, rows, last) {
       .child(div().absolute().left(x).top(0).w(1).h(last ? mid : h + 10).bg(lineColor(t)))
       .child(div().absolute().left(x).top(mid).w(TICK).h(1).bg(lineColor(t))))
     .child(v_flex().flex_1().min_w(0).h(h + 6).p(2).rounded(9).border_1()
+      .bg(ink ? `${ink}12` : t.hover).border_color(ink ? `${ink}1C` : t.border)
+      .children(rows.map((r) => r.el)));
+}
+
+// A kept sub-agent's tab, when it was split: its rows under their parent in the
+// same soft box as tabBox. rows: [{ el, h }] drawn with `boxed`. o: { through, boxed }
+export function subBox(t, x, id, rows, o) {
+  const h = rows.reduce((n, r) => n + r.h, 0) + 6;
+  const ink = /^#[0-9a-f]{6}$/i.test(t.foreground ?? "") ? t.foreground : null;
+  return h_flex().id(`sub-box-${id}`).h(h).flex_none()
+    .when(!o.boxed, (el) => el.child(gutter(t, x, h, { through: o.through, tick: false })))
+    .child(v_flex().flex_1().min_w(0).h(h).p(2).rounded(9).border_1()
       .bg(ink ? `${ink}12` : t.hover).border_color(ink ? `${ink}1C` : t.border)
       .children(rows.map((r) => r.el)));
 }

@@ -15,13 +15,14 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, focused, run, openOverlay, closeOverlay, theme, shared, setShared, setAgentOrder, props, window, layout } from "herdr";
 import { Git, where } from "./git.js";
 import { Machines } from "./machines.js";
-import { AgentTimes, SORTS, RANK, names, tree, kidStatus, statusMark } from "./agents.js";
-import { agentRow, subRow, ccRow, termRow, tabBox, ROW_H } from "./agent-rows.js";
+import { AgentTimes, SORTS, RANK, names, givenName, tree, kidStatus, statusMark } from "./agents.js";
+import { agentRow, subRow, ccRow, termRow, tabBox, subBox, ROW_H } from "./agent-rows.js";
 import { CcSubs, withCc } from "./cc-subs.js";
 import { CcPopup } from "./cc-popup.js";
 import { colorMenu } from "./agent-color.js";
 import { SpaceMenu } from "./space-menu.js";
 import { LogoEditor } from "./logo-editor.js";
+import { Splits } from "./splits.js";
 import { avatar } from "./logo.js";
 import { tr } from "./i18n/i18n.js";
 
@@ -91,11 +92,13 @@ export default class Sidebar extends View {
     // { kind: "tab", space, tab }, with at (where pressed), t (when), over
     // (the space or tab under the pointer) and moved (it left its spot).
     this.drag = null;
+    this.paneDrag = null; // a pane's row pressed: { terminal, pane, at, t, into: the pane it would split, seen }
     this.hovered = null;
     this.foldedSpaces = new Set(load("spaces.folded", "[]"));
     this.foldedAgents = new Set();
     this.tab = load("machine.tab", "null"); // the machine shown; null: this computer
     this.activeOn = undefined; // the active space's machine at the last look
+    this.splits = new Splits();
     this.machines.refresh(cx);
     cx.timer.every(15000, (cx) => this.machines.refresh(cx));
     cx.timer.every(250, (cx) => this.checkNew(cx));
@@ -105,6 +108,7 @@ export default class Sidebar extends View {
   checkNew(cx) {
     const now = Date.now();
     const sp = spaces();
+    this.splits.check(now, panes(), cx);
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.git.due(now, sp, panes(), (m) => m === this.tab);
     if (due.size) this.git.refresh(due, cx);
@@ -344,7 +348,79 @@ export default class Sidebar extends View {
     cx.notify();
   }
 
+  // A pane's row pressed: it may be dragged onto another pane's row (paneOver).
+  pressPane(terminal, pane, e) {
+    this.paneDrag = { terminal, pane, at: e.position, t: Date.now(), into: null, seen: null };
+  }
+
+  heldPane() {
+    const p = this.paneDrag;
+    if (p && Date.now() - p.t > DRAG_MS) this.paneDrag = null;
+    return this.paneDrag;
+  }
+
+  // The pointer on another pane's row while one is dragged. The middle of the
+  // row takes it as a split; its top and bottom edges stay the tab's reorder.
+  paneOver(pane, e, cx) {
+    const p = this.heldPane();
+    if (!p || p.pane === pane || !e.bounds) return;
+    if (Math.hypot(e.position.x - p.at.x, e.position.y - p.at.y) < DRAG_PX) return;
+    const y = e.local_position.y / e.bounds.height;
+    const into = y > 0.25 && y < 0.75 ? pane : null;
+    p.seen = e.position;
+    if (p.into !== into) { p.into = into; cx.notify(); }
+  }
+
+  // Any move in the list: off the row that would take the drop, it no longer does.
+  // - same event reaches the row too (paneOver), in either order: `seen` tells
+  paneAway(e, cx) {
+    const p = this.heldPane();
+    if (!p?.into || (p.seen && p.seen.x === e.position.x && p.seen.y === e.position.y)) return;
+    p.into = null;
+    cx.notify();
+  }
+
+  // Moves a pane beside another, in that one's tab (target null: to a tab of
+  // its own). No command moves a pane: it is parked (the terminal runs on) and
+  // kept again, right of the target or as a tab.
+  // Names go with the panes: a name given to a pane dies with the pane, and a
+  // tab's name stops being its pane's once the tab is shared. So what each of
+  // the two was called is written onto its pane first (target) and again
+  // after the move (the moved one's new pane; alone, its new tab too).
+  splitInto(terminal, target, cx) {
+    const tabs = spaces().flatMap((s) => s.tabs ?? []);
+    const name = givenName(panes().find((x) => x.terminal === terminal), tabs);
+    const there = panes().find((x) => x.pane === target);
+    const stays = there && !there.name ? givenName(there, tabs) : null;
+    run("terminal.park", { terminal });
+    cx.spawn(async (cx) => {
+      for (let n = 0; n < 40 && panes().some((x) => x.terminal === terminal); n++) await cx.sleep(50);
+      if (panes().some((x) => x.terminal === terminal)) return;
+      // Target gone meanwhile: a tab of its own rather than left without a pane.
+      const alone = !target || !panes().some((x) => x.pane === target);
+      if (!alone) {
+        if (stays) run("pane.rename", { pane: target, name: stays });
+        run("pane.focus", { pane: target });
+      }
+      run("terminal.keep", { terminal, place: alone ? "tab" : "right" });
+      if (!name) return;
+      let now = null;
+      for (let n = 0; n < 40 && !(now = panes().find((x) => x.terminal === terminal)); n++) await cx.sleep(50);
+      if (!now) return;
+      run("pane.rename", { pane: now.pane, name });
+      if (alone) run("tab.rename", { id: now.tab, name });
+    });
+  }
+
   release(ag, cx) {
+    const p = this.heldPane();
+    this.paneDrag = null;
+    if (p?.into) {
+      this.drag = null;
+      cx.notify();
+      this.splitInto(p.terminal, p.into, cx);
+      return;
+    }
     const d = this.held("space") ?? this.held("tab");
     this.drag = null;
     if (!d) return;
@@ -406,14 +482,22 @@ export default class Sidebar extends View {
       g.agents.forEach((a, k) => {
         const end = last && k === g.agents.length - 1 && !g.terms.length;
         const subs = withCc(tree(ag.all, a.address, [], ag.mates), this.cc.of(a.address), (addr) => this.cc.of(addr), a.address);
-        rows.push({ h: ROW_H.agent, el: agentRow(this, t, a, { x, boxed, last: end, bg: ag.bg.has(a.address), name: ag.labels.get(a.address), subs, listed: ag.listed, since: this.times.since(a), now: ag.now }) });
+        rows.push({ h: ROW_H.agent, el: agentRow(this, t, a, { x, boxed, last: end, bg: ag.bg.has(a.address), name: ag.labels.get(a.address), subs, listed: ag.listed, since: this.times.since(a), now: ag.now, map: this.splits.map(t, a.address, (term, cx) => this.splitInto(term, null, cx)) }) });
         if (this.foldedAgents.has(a.address)) return;
-        for (const s of subs) rows.push(s.cc ? { h: ROW_H.sub, el: ccRow(this, t, s, { x, boxed, through: !end, pane: a.pane, program: a.program }) } : { h: ROW_H.sub, el: subRow(this, t, s, { x, boxed, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address), pane: ag.kept.get(s.t.address), mate: ag.mate.has(s.t.address), tabName: ag.mate.has(s.t.address) ? null : ag.tabNames.get(ag.kept.get(s.t.address)?.tab) }) });
+        const sub = (s, inBox) => (s.cc ? { h: ROW_H.sub, el: ccRow(this, t, s, { x, boxed: inBox, through: !end, pane: a.pane, program: a.program }) } : { h: ROW_H.sub, el: subRow(this, t, s, { x, boxed: inBox, through: !end, listed: ag.listed, shown, bg: ag.bg.has(s.t.address), pane: ag.kept.get(s.t.address), map: this.splits.map(t, s.t.address, (term, cx) => this.splitInto(term, null, cx)), mate: ag.mate.has(s.t.address), tabName: ag.mate.has(s.t.address) || ag.mates.has(s.t.address) ? null : ag.tabNames.get(ag.kept.get(s.t.address)?.tab) }) });
+        // A kept sub-agent whose tab was split: it, what hangs under it and its tab's other panes, in one box.
+        for (let i = 0; i < subs.length; i++) {
+          const others = subs[i].cc ? null : ag.mates.get(subs[i].t.address);
+          const to = others ? subs.findLastIndex((s) => !s.cc && others.some((k) => k.address === s.t.address)) : -1;
+          if (to <= i) { rows.push(sub(subs[i], boxed)); continue; }
+          rows.push({ h: (to - i + 1) * ROW_H.sub + 6, el: subBox(t, x, subs[i].t.address, subs.slice(i, to + 1).map((s) => sub(s, true)), { through: !end, boxed }) });
+          i = to;
+        }
       });
       // A tab someone named shows that name, like an agent's row; not in a box (its rows would all repeat it).
       const tab = (r.w.tabs ?? []).find((c) => c.id === g.tab);
       const tabName = !boxed && tab?.named ? tab.name : null;
-      g.terms.forEach((p, k) => rows.push({ h: ROW_H.term, el: termRow(t, p, { x, boxed, last: last && k === g.terms.length - 1, tabName }) }));
+      g.terms.forEach((p, k) => rows.push({ h: ROW_H.term, el: termRow(this, t, p, { x, boxed, last: last && k === g.terms.length - 1, tabName, map: this.splits.map(t, p.terminal, (term, cx) => this.splitInto(term, null, cx)) }) }));
       const els = boxed ? [tabBox(t, x, `${r.w.id}-${g.tab}`, rows, last)] : rows.map((row) => row.el);
       // Sorted by state, the order isn't one to rearrange.
       return byTab ? [this.tabGroup(t, r.w, g.tab, tabAt, els)] : els;
@@ -425,7 +509,7 @@ export default class Sidebar extends View {
   // rows are dimmed; a line shows the side it lands on.
   tabGroup(t, w, tab, tabAt, els) {
     const d = this.held("tab");
-    const moving = Boolean(d) && d.moved && d.space === w.id && Boolean(d.over) && d.over !== d.tab;
+    const moving = Boolean(d) && d.moved && d.space === w.id && Boolean(d.over) && d.over !== d.tab && !this.paneDrag?.into;
     return v_flex().relative().id(`tab-group-${w.id}-${tab}`).flex_none()
       .when(moving && d.tab === tab, (el) => el.opacity(0.45))
       .when(moving && d.over === tab, (el) => el.child(
@@ -546,11 +630,12 @@ export default class Sidebar extends View {
         .on_mouse_up("left", (_e, cx) => this.release(ag, cx))
         // A press that starts no drag (the gap, New space) ends one left over;
         // so does a press outside the list.
+        .on_mouse_move((e, cx) => this.paneAway(e, cx))
         .on_mouse_down("left", () => {
           if (!this.fresh) this.drag = null;
           this.fresh = false;
         })
-        .on_mouse_down_out(() => { this.drag = null; })
+        .on_mouse_down_out(() => { this.drag = null; this.paneDrag = null; })
         .when(Boolean(state), (el) => el.child(state))
         .when(loading && !rows.length, (el) => el.child(div().h(28).flex_none().px(8).text_size(14).text_color(t.dim).child(tr("Loading…"))))
         .children(blocks(rows).map((r, n) => this.spaceGroup(r, t, ag, n === 0, shown)))
