@@ -16,7 +16,7 @@ import { spaces, machines, panes, agents, terminals, focused, run, openOverlay, 
 import { Git, where } from "./git.js";
 import { Machines } from "./machines.js";
 import { AgentTimes, SORTS, RANK, names, givenName, tree, kidStatus, statusMark } from "./agents.js";
-import { agentRow, subRow, ccRow, termRow, tabBox, subBox, ROW_H } from "./agent-rows.js";
+import { agentRow, subRow, ccRow, termRow, tabBox, subBox, busy, ROW_H } from "./agent-rows.js";
 import { CcSubs, withCc } from "./cc-subs.js";
 import { CcPopup } from "./cc-popup.js";
 import { colorMenu } from "./agent-color.js";
@@ -98,6 +98,7 @@ export default class Sidebar extends View {
     this.foldedAgents = new Set();
     this.tab = load("machine.tab", "null"); // the machine shown; null: this computer
     this.activeOn = undefined; // the active space's machine at the last look
+    this.lastOn = new Map(); // machine -> the space last active on it
     this.splits = new Splits();
     this.machines.refresh(cx);
     cx.timer.every(15000, (cx) => this.machines.refresh(cx));
@@ -236,6 +237,14 @@ export default class Sidebar extends View {
   }
 
   // One tab per machine; the one not shown says when an agent there needs you.
+  // The window follows the machine's toggle: to the space last shown on that
+  // machine (since the app started), else its first. None there: only the list changes.
+  goToMachine(m) {
+    const on = spaces().filter((s) => (s.machine ?? null) === m);
+    if (!on.length || on.some((s) => s.active)) return;
+    run("space.select", { id: (on.find((s) => s.id === this.lastOn.get(m)) ?? on[0]).id });
+  }
+
   machineTabs(t, machineNames) {
     const waiting = new Set(agents().filter((a) => a.status === "blocked").map((a) => (a.address.includes("/") ? a.address.split("/")[0] : null)));
     return h_flex().flex_none().mx(12).mt(4).mb(6).p(2).h(34).rounded(17).border_1().border_color(t.border)
@@ -247,7 +256,7 @@ export default class Sidebar extends View {
           .text_size(13.5).cursor_pointer()
           .when(on, (el) => el.bg(t.raised).text_color(t.foreground))
           .when(!on, (el) => el.text_color(connected ? t.muted : t.dim).hover((s) => s.text_color(t.foreground)))
-          .on_click((_e, cx) => { this.showMachine(m); cx.notify(); })
+          .on_click((_e, cx) => { this.showMachine(m); this.goToMachine(m); cx.notify(); })
           .child(svg(mark).size(14).flex_none())
           .child(div().min_w(0).truncate().child(m ?? tr("This computer")))
           .when(!on && waiting.has(m), (el) => el.child(div().size(6).rounded(3).flex_none().bg(t.blocked)));
@@ -292,7 +301,9 @@ export default class Sidebar extends View {
   // are and the most urgent state among them.
   spaceFold(t, w, mine, terms) {
     const open = !this.foldedSpaces.has(w.id);
-    const top = mine.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
+    // A terminal busy at a command counts as working.
+    const top = [...mine.map((a) => a.status), ...(terms.some((p) => busy(p.program)) ? ["working"] : [])]
+      .reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
     return h_flex().id(`space-fold-${w.id}`).flex_none().h(22).px(3).gap(4).items_center().rounded(5).text_size(12.5).text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -598,6 +609,7 @@ export default class Sidebar extends View {
     const machineNames = this.machines.names(sp.map((s) => s.machine));
     // The shown machine follows the active space to another machine.
     const activeOn = sp.find((s) => s.active)?.machine ?? null;
+    if (sp.some((s) => s.active)) this.lastOn.set(activeOn, sp.find((s) => s.active).id);
     // (The first look only notes where it is: the tab kept from last time stays.)
     if (activeOn !== this.activeOn) {
       if (this.activeOn !== undefined) this.showMachine(activeOn);

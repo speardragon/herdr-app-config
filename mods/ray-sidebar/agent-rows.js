@@ -172,7 +172,7 @@ export function subRow(v, t, s, o) {
       .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
       .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
       .when(hovered && !o.pane, (el) => el.child(div().mr(4).child(keep(t, k.address))))
-      .child(statusMark(t, kidStatus(k, o.listed), true, o.bg)));
+      .child(statusMark(t, o.mate && busy(k.program) ? "working" : kidStatus(k, o.listed), true, o.bg)));
 }
 
 // A Claude Code sub-agent (cc-subs.js) under its agent: no terminal of its own,
@@ -202,6 +202,9 @@ export function ccRow(v, t, s, o) {
 // what runs in it (or its tab's name, when given), and its folder. o: { x, last, boxed, tabName }
 const leaf = (cwd) => (cwd ?? "").replace(/\/+$/, "").split("/").pop() || (cwd ? "/" : "");
 
+/** A terminal that runs no agent is busy while something other than its shell is in front. */
+export const busy = (program) => Boolean(program) && !program.agent && !program.shell;
+
 export function termRow(v, t, p, o) {
   const name = p.name || o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
   return h_flex().id(`term-${p.pane}`).h(SUB_H).flex_none().items_center()
@@ -218,7 +221,8 @@ export function termRow(v, t, p, o) {
       .child(icon(p.program, 14, t.muted) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().text_color(p.focused ? t.foreground : t.muted).child(name))
       .when(Boolean(o.map), (el) => el.child(o.map))
-      .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd))));
+      .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd)))
+      .when(busy(p.program), (el) => el.child(statusMark(t, "working", true))));
 }
 
 // The panes of one tab, when it has several: their rows in one soft box, so
