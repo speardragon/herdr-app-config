@@ -3,7 +3,23 @@
 # (default ~/.config/herdr-app; HERDR_APP_HOME picks another). Safe to run
 # again: whatever it replaces is moved to <app folder>/.install-spare/old-<time>/
 # first, and ntfy-notify's config.js (your own topic) is kept.
+#   sh install.sh [--keep-settings] [--keep-keys] [--keep-mine]
+#   --keep-settings  leave your settings.json (fonts, colors, sounds)
+#   --keep-keys      leave your keys.json (the panels lose their keys, not their buttons)
+#   --keep-mine      both
 set -eu
+
+keep_settings=0
+keep_keys=0
+for arg in "$@"; do
+  case "$arg" in
+    --keep-settings) keep_settings=1 ;;
+    --keep-keys) keep_keys=1 ;;
+    --keep-mine) keep_settings=1; keep_keys=1 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "Unknown option: $arg (see --help)" >&2; exit 1 ;;
+  esac
+done
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 dest="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
@@ -72,8 +88,8 @@ put() { # put <file in repo> <path under the app folder>
   echo "file     $2"
 }
 put layouts/ray-theme.json layouts/ray-theme.json
-put keys.json keys.json
-put settings.json settings.json
+if [ "$keep_keys" = 1 ]; then echo "kept     keys.json (yours)"; else put keys.json keys.json; fi
+if [ "$keep_settings" = 1 ]; then echo "kept     settings.json (yours)"; else put settings.json settings.json; fi
 
 rmdir "$old" 2>/dev/null || true
 
@@ -95,7 +111,15 @@ else
 fi
 
 # Tools some mods use; each mod hides what it can't do without one.
-for tool in gh hc jk codex claude python3 sqlite3; do
-  command -v "$tool" >/dev/null 2>&1 || echo "missing  $tool (optional: see RECIPE.md)"
-done
+while read -r tool what; do
+  command -v "$tool" >/dev/null 2>&1 || echo "missing  $tool (optional): $what"
+done <<'TOOLS'
+gh PR panel, the PR chip on pane headers, mod updates
+hc terminals; comes with Herdr
+jk Jenkins builds panel and chip (a company tool: ignore it if you have none)
+codex Codex usage, sessions and restart
+claude Claude Code usage, sessions and agent restore
+python3 agent dashboard
+sqlite3 Codex usage (faster with it) and Codex messages in the chat panel
+TOOLS
 echo "done. Restart the app if something looks stale."
