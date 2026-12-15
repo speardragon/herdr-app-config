@@ -172,7 +172,7 @@ export function subRow(v, t, s, o) {
       .when(!hovered, (el) => el.child(div().mr(6).child(badge(t, k.address))))
       .when(hovered && Boolean(o.pane) && !o.mate, (el) => el.child(div().mr(4).child(park(t, k.address))))
       .when(hovered && !o.pane, (el) => el.child(div().mr(4).child(keep(t, k.address))))
-      .child(statusMark(t, o.mate && busy(k.program) ? "working" : kidStatus(k, o.listed), true, o.bg)));
+      .child(o.mate && busy(k.program) ? runDot(t) : statusMark(t, kidStatus(k, o.listed), true, o.bg)));
 }
 
 // A Claude Code sub-agent (cc-subs.js) under its agent: no terminal of its own,
@@ -205,6 +205,10 @@ const leaf = (cwd) => (cwd ?? "").replace(/\/+$/, "").split("/").pop() || (cwd ?
 /** A terminal that runs no agent is busy while something other than its shell is in front. */
 export const busy = (program) => Boolean(program) && !program.agent && !program.shell;
 
+// Running terminal: a dot, unlike the agent spinner. Corner of its icon, or on its own.
+export const runDot = (t, corner = false) => div().size(7).flex_none().rounded(4).bg(t.done)
+  .when(corner, (el) => el.absolute().right(-2).bottom(-2));
+
 export function termRow(v, t, p, o) {
   const name = p.name || o.tabName || (p.program?.shell && p.program.name) || p.title || p.program?.name || tr("shell");
   return h_flex().id(`term-${p.pane}`).h(SUB_H).flex_none().items_center()
@@ -214,15 +218,17 @@ export function termRow(v, t, p, o) {
       .border_1().border_color(p.focused || v.paneDrag?.into === p.pane ? t.accent : CLEAR)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
+      .when(busy(p.program), (el) => el.tooltip(p.title || p.program.name))
       .on_click(() => run("pane.focus", { pane: p.pane }))
       .on_mouse_down("left", (e) => v.pressPane(p.terminal, p.pane, e))
       .on_mouse_move((e, cx) => v.paneOver(p.pane, e, cx))
       .when(v.paneDrag?.into === p.pane, (el) => el.child(drop(t)))
-      .child(icon(p.program, 14, t.muted) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
+      .child(div().relative().size(14).flex_none()
+        .child(icon(p.program, 14, t.muted) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.dim))
+        .when(busy(p.program), (el) => el.child(runDot(t, true))))
       .child(div().flex_1().min_w(0).truncate().text_color(p.focused ? t.foreground : t.muted).child(name))
       .when(Boolean(o.map), (el) => el.child(o.map))
-      .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd)))
-      .when(busy(p.program), (el) => el.child(statusMark(t, "working", true))));
+      .child(div().flex_none().max_w(110).truncate().text_size(12.5).text_color(t.dim).child(leaf(p.cwd))));
 }
 
 // The panes of one tab, when it has several: their rows in one soft box, so

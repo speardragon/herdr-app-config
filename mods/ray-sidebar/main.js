@@ -16,7 +16,7 @@ import { spaces, machines, panes, agents, terminals, focused, run, openOverlay, 
 import { Git, where } from "./git.js";
 import { Machines } from "./machines.js";
 import { AgentTimes, SORTS, RANK, names, givenName, tree, kidStatus, statusMark } from "./agents.js";
-import { agentRow, subRow, ccRow, termRow, tabBox, subBox, busy, ROW_H } from "./agent-rows.js";
+import { agentRow, subRow, ccRow, termRow, tabBox, subBox, busy, runDot, ROW_H } from "./agent-rows.js";
 import { CcSubs, withCc } from "./cc-subs.js";
 import { CcPopup } from "./cc-popup.js";
 import { colorMenu } from "./agent-color.js";
@@ -301,8 +301,8 @@ export default class Sidebar extends View {
   // are and the most urgent state among them.
   spaceFold(t, w, mine, terms) {
     const open = !this.foldedSpaces.has(w.id);
-    // A terminal busy at a command counts as working.
-    const top = [...mine.map((a) => a.status), ...(terms.some((p) => busy(p.program)) ? ["working"] : [])]
+    const running = terms.some((p) => busy(p.program));
+    const top = mine.map((a) => a.status)
       .reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
     return h_flex().id(`space-fold-${w.id}`).flex_none().h(22).px(3).gap(4).items_center().rounded(5).text_size(12.5).text_color(t.dim)
       .cursor_pointer()
@@ -315,6 +315,7 @@ export default class Sidebar extends View {
       })
       .when(!open, (el) => el
         .when(Boolean(top) && top !== "idle", (x) => x.child(statusMark(t, top, true)))
+        .when(running, (x) => x.child(runDot(t)))
         .child(String(mine.length + terms.length)))
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).flex_none());
   }
