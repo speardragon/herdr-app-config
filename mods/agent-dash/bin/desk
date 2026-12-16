@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""desk — Herdr 메모장과 그림판에 쓰는 명령. AI 에이전트가 쓰기 쉽게 만들었어요.
+
+파일에 바로 써서 화면 서버가 꺼져 있어도 동작하고, 열려 있는 화면에는 바로 나타나요.
+"""
+
+import argparse
+import json
+import os
+import select
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, BIN)
+
+import desk_store as store  # noqa: E402
+
+STATE = os.path.join(os.path.dirname(BIN), ".web")
+APP = {"memo": "메모장", "draw": "그림판"}
+
+
+def fail(message, code=1):
+    sys.stderr.write(f"desk: {message}\n")
+    sys.exit(code)
+
+
+def state(name):
+    try:
+        with open(os.path.join(STATE, name), encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def port():
+    return state("port") or "4317"
+
+
+def server_up():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port()}/health", timeout=0.6) as res:
+            return json.load(res).get("app") == "agent-dash"
+    except (OSError, ValueError):
+        return False
+
+
+def start_server():
+    """As the mod starts it: a herdr-core terminal named agent-dash-web, detached without herdr-core."""
+    if server_up():
+        return True
+    if shutil.which("hc"):
+        subprocess.run(["hc", "run", "--bg", "--no-parent", "--rm", "--name", "agent-dash-web", "--cwd", BIN, "--", "python3", "server.py"], capture_output=True, timeout=10)
+    else:
+        subprocess.Popen([sys.executable, os.path.join(BIN, "server.py")], cwd=BIN, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(28):
+        time.sleep(0.25)
+        if server_up():
+            return True
+    return False
+
+
+def links(kind=None, item=None):
+    """Addresses without the token: they open in a browser that has been here before."""
+    tail = ""
+    if kind:
+        tail = f"#app={kind}" + (f"&id={item}" if item else "")
+    out = [f"http://127.0.0.1:{port()}/{tail}"]
+    out += [f"https://{host}/{tail}" for host in state("remote").split("\n") if host.strip() and not host.startswith("#")]
+    return out
+
+
+def show_links(kind, item):
+    for url in links(kind, item):
+        print(f"  {url}")
+    if not server_up():
+        print(f"  (화면 서버가 꺼져 있어요. `desk open {kind} {item}` 이 켜고 열어 줘요)")
+
+
+def read_text(arg, what="내용"):
+    if arg not in (None, "-"):
+        return arg
+    if sys.stdin.isatty():
+        fail(f"{what}을 인자로 주거나 표준 입력으로 넘겨 주세요")
+    return sys.stdin.read()
+
+
+def piped():
+    """What was piped in, or None when nothing was: an agent's shell has a stdin that is not a
+    terminal even when nothing is piped, and "no text given" must not read as "empty text"."""
+    if sys.stdin.isatty():
+        return None
+    try:
+        if not select.select([sys.stdin], [], [], 0.2)[0]:
+            return None
+    except (OSError, ValueError):
+        return None
+    text = sys.stdin.read()
+    return text if text.strip() else None
+
+
+def read_svg(arg):
+    if arg not in (None, "-") and not arg.lstrip().startswith("<"):
+        try:
+            with open(arg, encoding="utf-8") as fh:
+                return fh.read()
+        except OSError as error:
+            fail(f"파일을 읽지 못했어요: {error}")
+    return read_text(arg, "SVG")
+
+
+def writer(args):
+    if getattr(args, "me", False):
+        return {"by": "me"}
+    agent, where = store.who()
+    return {"by": "ai", "agent": agent, "where": where}
+
+
+def ago(ms):
+    sec = max(0, time.time() - ms / 1000)
+    if sec < 60:
+        return "방금"
+    if sec < 3600:
+        return f"{int(sec // 60)}분 전"
+    if sec < 86400:
+        return f"{int(sec // 3600)}시간 전"
+    if sec < 86400 * 7:
+        return f"{int(sec // 86400)}일 전"
+    return time.strftime("%Y-%m-%d", time.localtime(ms / 1000))
+
+
+def author(item):
+    if item["by"] != "ai":
+        return "나"
+    return "AI" + (f" ({item['where']})" if item.get("where") else "")
+
+
+# ---------- memo ----------
+
+def memo_add(args):
+    memo = store.memo_save(title=args.title, body=read_text(args.text), pinned=args.pin or None, **writer(args))
+    print(f"메모장에 적었어요: {memo['title']} (id {memo['id']})")
+    show_links("memo", memo["id"])
+    if args.open:
+        open_app("memo", memo["id"])
+
+
+def memo_append(args):
+    mid = store.find("memo", args.id)
+    memo = store.memo_append(mid, read_text(args.text), **writer(args))
+    print(f"메모에 덧붙였어요: {memo['title']} (id {memo['id']})")
+    show_links("memo", memo["id"])
+
+
+def memo_set(args):
+    mid = store.find("memo", args.id)
+    body = piped() if args.text in (None, "-") else args.text
+    if body is None and args.title is None:
+        fail("바꿀 제목(-t)이나 내용을 주세요")
+    memo = store.memo_save(mid, title=args.title, body=body, **writer(args))
+    print(f"메모를 고쳤어요: {memo['title']} (id {memo['id']})")
+    show_links("memo", memo["id"])
+
+
+def memo_pin(args):
+    memo = store.memo_save(store.find("memo", args.id), pinned=not args.off)
+    print(f"{'고정을 풀었어요' if args.off else '고정했어요'}: {memo['title']}")
+
+
+def memo_show(args):
+    memo = store.memo_read(store.find("memo", args.id))
+    if args.json:
+        return print(json.dumps(memo, ensure_ascii=False, indent=2))
+    print(f"# {memo['title']}  (id {memo['id']} · {ago(memo['updated'])} · {author(memo)}{' · 고정' if memo['pinned'] else ''})\n")
+    print(memo["body"].rstrip("\n"))
+
+
+# ---------- draw ----------
+
+def shot(did, out=None):
+    """A PNG of the drawing as the app shows it, with what a person drew on top."""
+    data = store.draw_read(did, raw=True)
+    svg = store.svg_render(data["svg"], data["ink"], paper=True)
+    shots = store.folder(".shots")
+    os.makedirs(shots, mode=0o700, exist_ok=True)
+    src = os.path.join(shots, f"{did}.svg")
+    out = os.path.abspath(out or os.path.join(shots, f"{did}.png"))
+    store.write_atomic(src, svg)
+    scale = min(1.0, 1600 / max(data["w"], data["h"]))
+    width, height = max(int(data["w"] * scale), 1), max(int(data["h"] * scale), 1)
+    chrome = next((p for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("chrome")) if p and os.path.exists(p)), None)
+    if chrome:
+        page = os.path.join(shots, f"{did}.html")
+        store.write_atomic(page, f'<!doctype html><body style="margin:0;background:#fff"><img src="{did}.svg" style="display:block;width:{width}px;height:{height}px"></body>')
+        cmd = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={os.path.join(shots, '.chrome')}", f"--window-size={max(width, 500)},{height}", f"--screenshot={out}", f"file://{page}"]
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=40)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        os.remove(page)
+    elif shutil.which("rsvg-convert"):
+        subprocess.run(["rsvg-convert", "-w", str(width), "-b", "white", "-o", out, src], capture_output=True, timeout=40)
+    os.remove(src)
+    if not os.path.isfile(out):
+        fail("PNG로 뽑지 못했어요 (Chrome이나 rsvg-convert가 필요해요)")
+    return out
+
+
+def after_draw(verb, board, args):
+    print(f"{verb}: {board['title']} (id {board['id']}, {board['w']:g}×{board['h']:g})")
+    show_links("draw", board["id"])
+    if getattr(args, "shot", False):
+        print(f"미리보기: {shot(board['id'])}\n  이 PNG를 읽어 글자가 넘치거나 겹치는 곳이 없는지 확인하고, 있으면 `desk draw set {board['id']}` 로 고쳐 주세요.")
+    if getattr(args, "open", False):
+        open_app("draw", board["id"])
+
+
+def draw_new(args):
+    after_draw("그림판에 그렸어요", store.draw_save(title=args.title, svg=read_svg(args.file), **writer(args)), args)
+
+
+def draw_set(args):
+    did = store.find("draw", args.id)
+    svg = piped() if args.file in (None, "-") else read_svg(args.file)
+    if svg is None and args.title is None:
+        fail("바꿀 제목(-t)이나 SVG를 주세요")
+    after_draw("그림을 고쳤어요", store.draw_save(did, title=args.title, svg=svg, **writer(args)), args)
+
+
+def draw_append(args):
+    did = store.find("draw", args.id)
+    after_draw("그림에 덧그렸어요", store.draw_append(did, read_svg(args.file), viewbox=args.viewbox, **writer(args)), args)
+
+
+def draw_show(args):
+    board = store.draw_read(store.find("draw", args.id), raw=True)
+    if args.json:
+        return print(json.dumps(board, ensure_ascii=False, indent=2))
+    print(f"# {board['title']}  (id {board['id']} · {board['w']:g}×{board['h']:g} · {ago(board['updated'])} · {author(board)})\n")
+    print(board["svg"])
+    if board["ink"]:
+        print(f"\n사람이 그림 위에 그린 것 {len(board['ink'])}개 (좌표는 viewBox 기준):")
+        print("\n".join(store.ink_describe(board["ink"])))
+
+
+def draw_shot(args):
+    print(shot(store.find("draw", args.id), args.out))
+
+
+# ---------- both ----------
+
+def list_items(kind, args):
+    items = store.listing(kind)
+    if args.query:
+        items = [i for i in items if args.query.lower() in (i["title"] + " " + i.get("preview", "")).lower()]
+    items = items[: args.n]
+    if args.json:
+        return print(json.dumps(items, ensure_ascii=False, indent=2))
+    if not items:
+        return print("아직 아무것도 없어요")
+    for item in items:
+        mark = " · 고정" if item.get("pinned") else ""
+        print(f"{item['id']}  {item['title']}  ({ago(item['updated'])} · {author(item)}{mark})")
+
+
+def remove(kind, args):
+    item = store.find(kind, args.id)
+    title = (store.memo_read(item) if kind == "memo" else store.draw_read(item, raw=True))["title"]
+    store.delete(kind, item)
+    print(f"지웠어요: {title} (id {item}) — `desk {kind} restore {item}` 로 되돌릴 수 있어요")
+
+
+def restore(kind, args):
+    store.restore(kind, args.id)
+    print(f"되돌렸어요 (id {args.id})")
+
+
+def open_app(kind=None, item=None):
+    if not start_server():
+        fail("화면 서버를 켜지 못했어요. python3와 hc가 있는지 확인해 주세요")
+    token = state("token")
+    tail = "&".join(p for p in (f"t={token}", f"app={kind}" if kind else "app=home", f"id={item}" if item else "") if p)
+    opener = shutil.which("open") or shutil.which("xdg-open")
+    if not opener:
+        fail("브라우저를 여는 명령(open, xdg-open)을 찾지 못했어요")
+    # The token goes to the browser only; it is never printed
+    subprocess.run([opener, f"http://127.0.0.1:{port()}/#{tail}"], capture_output=True)
+    print(f"브라우저에서 열었어요: {links(kind, item)[0]}")
+
+
+def cmd_open(args):
+    kind = args.app if args.app in APP else None
+    item = store.find(kind, args.id) if kind and args.id else None
+    open_app(kind, item)
+
+
+def cmd_where(_args):
+    print(f"저장 위치  {store.root()}")
+    print(f"화면 서버  {'켜져 있어요' if server_up() else '꺼져 있어요 (desk open 이 켜요)'}")
+    for url in links():
+        print(f"주소      {url}")
+
+
+def build():
+    top = argparse.ArgumentParser(
+        prog="desk",
+        description="Herdr 메모장·그림판에 쓰는 명령",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""예
+  desk memo add -t "장보기" "- 우유\\n- 달걀"       새 메모 (본문은 인자 또는 표준 입력, Markdown)
+  desk memo append 장보기 "- 두부"                 제목 일부·id·latest 로 찾아 덧붙이기
+  desk draw new -t "로그인 흐름" --shot < a.svg    새 그림, PNG 미리보기까지
+  desk draw guide                                 그리는 법 (크기·색·클래스)
+  desk open draw latest                           브라우저로 열기
+ID 자리에는 id, latest, 또는 제목의 일부를 쓸 수 있어요.""",
+    )
+    apps = top.add_subparsers(dest="app", metavar="{memo,draw,open,where}")
+
+    def common(p, ref=True, me=True):
+        if ref:
+            p.add_argument("id", metavar="ID", help="id · latest · 제목 일부")
+        if me:
+            p.add_argument("--me", action="store_true", help="사람이 쓴 것으로 남겨요 (기본은 AI)")
+
+    memo = apps.add_parser("memo", help="메모장").add_subparsers(dest="cmd", metavar="명령")
+    p = memo.add_parser("add", help="새 메모")
+    p.add_argument("text", nargs="?", help="본문 (Markdown). 없거나 - 이면 표준 입력. 인자 안의 \\n 은 줄바꿈이 돼요(글자 그대로 쓰려면 표준 입력으로)")
+    p.add_argument("-t", "--title", help="제목 (없으면 첫 줄)")
+    p.add_argument("--pin", action="store_true", help="맨 위에 고정")
+    p.add_argument("--open", action="store_true", help="브라우저로 바로 열기")
+    common(p, ref=False)
+    p.set_defaults(run=memo_add)
+    p = memo.add_parser("append", help="기존 메모 끝에 덧붙이기")
+    common(p)
+    p.add_argument("text", nargs="?")
+    p.set_defaults(run=memo_append)
+    p = memo.add_parser("set", help="메모 내용·제목 바꾸기")
+    common(p)
+    p.add_argument("text", nargs="?")
+    p.add_argument("-t", "--title")
+    p.set_defaults(run=memo_set)
+    p = memo.add_parser("pin", help="고정 (--off 로 풀기)")
+    common(p, me=False)
+    p.add_argument("--off", action="store_true")
+    p.set_defaults(run=memo_pin)
+    p = memo.add_parser("show", help="메모 읽기")
+    common(p, me=False)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=memo_show)
+
+    draw = apps.add_parser("draw", help="그림판").add_subparsers(dest="cmd", metavar="명령")
+    p = draw.add_parser("new", help="새 그림 (SVG)")
+    p.add_argument("file", nargs="?", help="SVG 파일. 없거나 - 이면 표준 입력")
+    p.add_argument("-t", "--title", help="제목")
+    p.add_argument("--shot", action="store_true", help="PNG 미리보기를 만들어 경로를 알려 줘요")
+    p.add_argument("--open", action="store_true", help="브라우저로 바로 열기")
+    common(p, ref=False)
+    p.set_defaults(run=draw_new)
+    p = draw.add_parser("set", help="그림을 통째로 바꾸기")
+    common(p)
+    p.add_argument("file", nargs="?")
+    p.add_argument("-t", "--title")
+    p.add_argument("--shot", action="store_true")
+    p.set_defaults(run=draw_set)
+    p = draw.add_parser("append", help="요소를 덧그리기")
+    common(p)
+    p.add_argument("file", nargs="?")
+    p.add_argument("--viewbox", help='캔버스를 넓힐 때: "0 0 1200 1400"')
+    p.add_argument("--shot", action="store_true")
+    p.set_defaults(run=draw_append)
+    p = draw.add_parser("show", help="그림의 SVG와 사람이 그린 것 읽기")
+    common(p, me=False)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=draw_show)
+    p = draw.add_parser("shot", help="PNG로 뽑기")
+    common(p, me=False)
+    p.add_argument("-o", "--out", help="저장할 경로")
+    p.set_defaults(run=draw_shot)
+    p = draw.add_parser("guide", help="그리는 법")
+    p.set_defaults(run=lambda _a: print(store.DRAW_GUIDE))
+
+    for kind, sub in (("memo", memo), ("draw", draw)):
+        p = sub.add_parser("list", help="목록")
+        p.add_argument("-q", "--query", help="제목·내용에서 찾기")
+        p.add_argument("-n", type=int, default=20, help="몇 개까지 (기본 20)")
+        p.add_argument("--json", action="store_true")
+        p.set_defaults(run=lambda a, k=kind: list_items(k, a))
+        p = sub.add_parser("rm", help="지우기 (되돌릴 수 있어요)")
+        common(p, me=False)
+        p.set_defaults(run=lambda a, k=kind: remove(k, a))
+        p = sub.add_parser("restore", help="지운 것 되돌리기")
+        p.add_argument("id", metavar="ID")
+        p.set_defaults(run=lambda a, k=kind: restore(k, a))
+
+    p = apps.add_parser("open", help="브라우저로 열기")
+    p.add_argument("app", nargs="?", metavar="{memo,draw}", help="없으면 홈")
+    p.add_argument("id", nargs="?", metavar="ID")
+    p.set_defaults(run=cmd_open)
+    p = apps.add_parser("where", help="저장 위치와 주소")
+    p.set_defaults(run=cmd_where)
+    return top
+
+
+def main():
+    parser = build()
+    args = parser.parse_args()
+    if not getattr(args, "run", None):
+        parser.print_help()
+        return
+    # "\n" typed inside an argument means a line break, as in the examples
+    for name in ("text",):
+        value = getattr(args, name, None)
+        if isinstance(value, str) and "\\n" in value and "\n" not in value:
+            setattr(args, name, value.replace("\\n", "\n"))
+    try:
+        args.run(args)
+    except store.DeskError as error:
+        fail(str(error))
+
+
+if __name__ == "__main__":
+    main()

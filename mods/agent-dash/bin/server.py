@@ -37,6 +37,7 @@ _EXTRA = [os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/b
 os.environ["PATH"] = os.pathsep.join([*os.environ.get("PATH", "").split(os.pathsep), *(d for d in _EXTRA if os.path.isdir(d))])
 
 import cc_subs  # noqa: E402
+import desk_store  # noqa: E402
 import me  # noqa: E402
 import transcript  # noqa: E402
 import tx_claude  # noqa: E402
@@ -48,6 +49,7 @@ STATE = os.path.join(MOD, ".web")
 REMOTE = os.path.join(STATE, "remote")
 BUDGET = 1_500_000
 IDLE_EXIT = 30 * 60
+DESK_POST_LIMIT = 2 * 1024 * 1024
 AGENTS_TTL = 3.0
 BRANCH_TTL = 30.0
 EDITORS = {"Edit", "MultiEdit", "Write", "NotebookEdit", "apply_patch"}
@@ -348,12 +350,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def reply(self, code, body, kind="application/json; charset=utf-8"):
+    def reply(self, code, body, kind="application/json; charset=utf-8", cache="no-store"):
         data = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
@@ -377,9 +379,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"ok": True, "app": "agent-dash", "rev": SERVER_REV})
         if url.path in ("/", "/index.html"):
             return self.static(os.path.join(WEB, "index.html"), "text/html; charset=utf-8")
+        # One page per app, framed by the shell at "/"
+        m = re.fullmatch(r"/apps/([a-z0-9-]+)/?", url.path)
+        if m:
+            return self.static(os.path.join(WEB, "apps", m.group(1), "index.html"), "text/html; charset=utf-8")
         m = re.fullmatch(r"/lib/([a-z0-9_-]+\.js)", url.path)
         if m:
             return self.static(os.path.join(LIB, m.group(1)), "text/javascript; charset=utf-8")
+        m = re.fullmatch(r"/assets/([a-z0-9_-]+\.(?:jpg|jpeg|png|webp))", url.path)
+        if m:
+            ext = m.group(1).rsplit(".", 1)[1]
+            mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[ext]
+            return self.static(os.path.join(WEB, "assets", m.group(1)), mime, cache="public, max-age=86400")
         if not url.path.startswith("/api/"):
             return self.reply(404, "not found", "text/plain")
         if not self.token_ok():
@@ -391,13 +402,74 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError, KeyError) as error:
             return self.json({"error": str(error)}, 500)
 
-    def static(self, path, kind):
+    def do_POST(self):  # noqa: N802
+        """Writes from the memo and draw apps (a person editing). Agents write the files directly."""
+        if not self.host_ok():
+            return self.reply(403, "forbidden", "text/plain")
+        url = urlparse(self.path)
+        if not url.path.startswith("/api/desk/"):
+            return self.reply(404, "not found", "text/plain")
+        if not self.token_ok():
+            return self.json({"error": "token"}, 401)
+        LAST_REQUEST[0] = time.time()
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        if size < 0 or size > DESK_POST_LIMIT:
+            return self.json({"error": "너무 커요"}, 413)
+        try:
+            body = json.loads(self.rfile.read(size) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("object expected")
+            return self.json(self.desk_post(url.path, body))
+        except desk_store.DeskError as error:
+            return self.json({"error": str(error), **error.more}, error.code)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return self.json({"error": str(error)}, 400)
+
+    def desk_get(self, path, q):
+        if path == "/api/desk/rev":
+            return desk_store.revs()
+        if path == "/api/desk/list":
+            kind = desk_store.check_kind(q.get("kind", ""))
+            return {"rev": desk_store.revs()[kind], "items": desk_store.listing(kind)}
+        if path == "/api/desk/memo":
+            return desk_store.memo_read(q.get("id", ""))
+        if path == "/api/desk/draw":
+            return desk_store.draw_read(q.get("id", ""))
+        raise desk_store.DeskError("unknown", 404)
+
+    def desk_post(self, path, body):
+        if path == "/api/desk/memo":
+            return desk_store.memo_save(
+                desk_store.check_id(body["id"]) if body.get("id") else None,
+                title=body.get("title"), body=body.get("body"), pinned=body.get("pinned"), by="me", base=body.get("base"), quiet=bool(body.get("quiet")),
+            )
+        if path == "/api/desk/draw":
+            return desk_store.draw_save(desk_store.check_id(body["id"]) if body.get("id") else None, title=body.get("title"), by="me")
+        if path == "/api/desk/ink":
+            return desk_store.draw_ink(body.get("id", ""), body.get("ink"))
+        if path == "/api/desk/delete":
+            desk_store.delete(body.get("kind", ""), body.get("id", ""))
+            return {"ok": True}
+        if path == "/api/desk/restore":
+            desk_store.restore(body.get("kind", ""), body.get("id", ""))
+            return {"ok": True}
+        raise desk_store.DeskError("unknown", 404)
+
+    def static(self, path, kind, cache="no-store"):
         if not os.path.isfile(path):
             return self.reply(404, "not found", "text/plain")
         with open(path, "rb") as fh:
-            self.reply(200, fh.read(), kind)
+            self.reply(200, fh.read(), kind, cache=cache)
 
     def api(self, path, q):
+        if path.startswith("/api/desk/"):
+            try:
+                return self.json(self.desk_get(path, q))
+            except desk_store.DeskError as error:
+                return self.json({"error": str(error), **error.more}, error.code)
         if path == "/api/focus-state":
             exe = herdr_app()
             code, out = run([exe, "status"], timeout=3) if exe else (1, "")

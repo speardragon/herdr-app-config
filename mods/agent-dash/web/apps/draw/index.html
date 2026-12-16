@@ -1,0 +1,2612 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>그림판</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxODAgMTgwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM1YWEyZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3YTVjZjAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTgwIiBoZWlnaHQ9IjE4MCIgcng9IjQyIiBmaWxsPSJ1cmwoI2cpIi8+PHJlY3QgeD0iMzQiIHk9IjQyIiB3aWR0aD0iMTEyIiBoZWlnaHQ9Ijk2IiByeD0iMTYiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNNTIgMTEyYzEwLTI2IDIwLTM0IDI4LTIyczE0IDE0IDIyIDAgMTQtMjIgMjYtMjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzMxODJmNiIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSI2NCIgcj0iOSIgZmlsbD0iI2ZmNmI2YiIvPjxjaXJjbGUgY3g9IjU2IiBjeT0iNjQiIHI9IjciIGZpbGw9IiNmZmMzNDIiLz48L3N2Zz4K">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* Desk kit: the look the memo and draw apps share. Light by default, dark with the system. */
+:root {
+  color-scheme: light dark;
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --surface-2: #f9fafb;
+  --press: #f2f4f6;
+  --press-2: #e5e8eb;
+  --text: #191f28;
+  --text-2: #4e5968;
+  --text-3: #8b95a1;
+  --text-4: #b0b8c1;
+  --line: #e5e8eb;
+  --blue: #3182f6;
+  --blue-press: #1b64da;
+  --blue-soft: #e8f3ff;
+  --blue-text: #1b64da;
+  --red: #f04452;
+  --red-soft: #ffeeee;
+  --green: #03b26c;
+  --yellow: #ffc342;
+  --dim: #00000066;
+  --toast: #333d4b;
+  --shadow-1: 0 1px 2px #0000000a, 0 4px 16px #0000000f;
+  --shadow-2: 0 2px 6px #0000000f, 0 12px 32px #0000001f;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101013;
+    --surface: #17171c;
+    --surface-2: #202027;
+    --press: #26262e;
+    --press-2: #32323c;
+    --text: #ececef;
+    --text-2: #c3c3c9;
+    --text-3: #8e8e99;
+    --text-4: #62626d;
+    --line: #2c2c35;
+    --blue: #4593fc;
+    --blue-press: #6aa9ff;
+    --blue-soft: #1c2b47;
+    --blue-text: #7db4ff;
+    --red: #f66570;
+    --red-soft: #3c2226;
+    --green: #15c47e;
+    --dim: #000000a3;
+    --toast: #3a3a45;
+    --shadow-1: 0 1px 2px #00000040, 0 4px 16px #00000052;
+    --shadow-2: 0 2px 6px #00000052, 0 12px 32px #00000080;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 16px/1.5 var(--font);
+  letter-spacing: -0.01em;
+  /* Korean breaks between words, not inside them */
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #3182f640;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ic {
+  flex: none;
+  display: block;
+}
+
+/* ---------- Buttons: every press gives a little under the finger ---------- */
+.btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--press);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+  transition: transform 0.12s var(--ease), background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.96);
+  background: var(--press-2);
+}
+
+.btn.primary {
+  background: var(--blue);
+  color: #fff;
+}
+
+.btn.primary:active {
+  background: var(--blue-press);
+}
+
+.btn.soft {
+  background: var(--blue-soft);
+  color: var(--blue-text);
+}
+
+.btn.ghost {
+  background: none;
+}
+
+.btn.lg {
+  height: 52px;
+  padding: 0 22px;
+  border-radius: 16px;
+  font-size: 17px;
+}
+
+.btn.sm {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+.btn[disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.ibtn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--text-2);
+  transition: transform 0.12s var(--ease), background 0.15s ease, color 0.15s ease;
+}
+
+.ibtn:active {
+  transform: scale(0.92);
+  background: var(--press);
+}
+
+.ibtn[aria-pressed="true"] {
+  color: var(--blue);
+}
+
+.ibtn[disabled] {
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .ibtn:hover,
+  .btn.ghost:hover {
+    background: var(--press);
+  }
+}
+
+/* ---------- Who wrote it ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--press);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip.ai {
+  background: var(--blue-soft);
+  color: var(--blue-text);
+}
+
+.unread {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+/* ---------- Toast ---------- */
+.toasts {
+  position: fixed;
+  inset: auto 0 44px;
+  z-index: 90;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, 100%);
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  background: var(--toast);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+  animation: toast-in 0.32s var(--ease);
+}
+
+.toast span {
+  min-width: 0;
+  padding-right: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.toast.out {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast button {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff24;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.toast button:active {
+  background: #ffffff3d;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+
+/* ---------- Menu: a sheet from the bottom on a phone, a popover beside its button elsewhere ---------- */
+.menu-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--dim);
+  animation: fade 0.2s ease;
+}
+
+.menu {
+  position: fixed;
+  z-index: 81;
+  inset: auto 0 0;
+  padding: 10px 12px calc(28px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: sheet-in 0.32s var(--ease);
+}
+
+.menu::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 4px;
+  background: var(--press-2);
+}
+
+.menu-title {
+  padding: 6px 12px 8px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu:focus {
+  outline: 0;
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 54px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.menu button:active {
+  background: var(--press);
+}
+
+.menu button.danger {
+  color: var(--red);
+}
+
+.menu button .ic {
+  color: var(--text-3);
+}
+
+.menu button.danger .ic {
+  color: inherit;
+}
+
+@media (min-width: 700px) {
+  .menu-dim {
+    background: none;
+    animation: none;
+  }
+
+  .menu {
+    inset: auto;
+    min-width: 200px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    transform-origin: top right;
+    animation: pop-in 0.16s var(--ease);
+  }
+
+  .menu::before,
+  .menu-title {
+    display: none;
+  }
+
+  .menu button {
+    height: 40px;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  .menu button:hover {
+    background: var(--press);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* ---------- Empty and not-connected screens ---------- */
+.blank {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 100%;
+  padding: 40px 24px 72px;
+  text-align: center;
+}
+
+.blank-art {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 10px;
+  border-radius: 24px;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.blank h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.blank p {
+  max-width: 340px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.blank .says {
+  display: grid;
+  gap: 8px;
+  width: min(360px, 100%);
+  margin: 14px 0 6px;
+}
+
+.say {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  transition: transform 0.12s var(--ease), background 0.15s ease;
+}
+
+.say:active {
+  transform: scale(0.98);
+  background: var(--press);
+}
+
+.say .ic {
+  color: var(--text-4);
+}
+
+.say b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.blank code {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--press);
+  color: var(--text-2);
+  font: 500 14px var(--mono);
+}
+
+/* ---------- Loading rows ---------- */
+.skel {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--press) 25%, var(--surface-2) 45%, var(--press) 65%) 0 0 / 300% 100%;
+  animation: skel 1.4s linear infinite;
+}
+
+@keyframes skel {
+  to {
+    background-position: -150% 0;
+  }
+}
+
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--press-2) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Draw: a list of drawings and one board. Side by side on a wide screen; on a phone the board
+   slides over the list. The board is paper: white in either theme, as a PNG of it would be. */
+.draw {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.side {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  transition: transform 0.32s var(--ease);
+}
+
+.main {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 0.32s var(--ease), visibility 0s 0.32s;
+}
+
+.draw.has-open .main {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.32s var(--ease), visibility 0s;
+}
+
+.draw.has-open .side {
+  transform: translateX(-18%);
+}
+
+.side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 12px 20px;
+}
+
+.side-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 0 10px calc(40px + env(safe-area-inset-bottom));
+}
+
+.list > .blank,
+.list > .none {
+  grid-column: 1 / -1;
+}
+
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 20px;
+  text-align: left;
+  transition: background 0.12s ease, transform 0.12s var(--ease);
+}
+
+.card:active {
+  transform: scale(0.98);
+  background: var(--press);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background: var(--surface-2);
+  }
+}
+
+.thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.thumb img.ready {
+  opacity: 1;
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 2px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.card-meta .where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card.enter {
+  animation: card-in 0.5s var(--ease), card-glow 2.4s ease 0.2s;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+@keyframes card-glow {
+  from {
+    background: var(--blue-soft);
+  }
+}
+
+.none {
+  padding: 48px 20px;
+  color: var(--text-3);
+  font-size: 15px;
+  text-align: center;
+}
+
+.skel-card {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.skel-card i {
+  display: block;
+  height: 14px;
+}
+
+.skel-card i:first-child {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+}
+
+/* ---------- Board ---------- */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 0 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar:empty {
+  display: none;
+}
+
+.bar .grow {
+  flex: 1;
+}
+
+.bar > .btn {
+  margin: 0 4px;
+}
+
+.bar-title {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 0 8px;
+}
+
+.bar-name {
+  min-width: 0;
+  /* Pulled left by its padding so the text lines up with the line under it */
+  max-width: calc(100% + 6px);
+  padding: 2px 6px;
+  margin: 0 0 0 -6px;
+  overflow: hidden;
+  border-radius: 8px;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+input.bar-name {
+  width: min(360px, 56vw);
+  border: 0;
+  outline: 2px solid var(--blue);
+  background: var(--surface);
+}
+
+.bar-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.bar-sub .chip {
+  height: 20px;
+}
+
+.bar-sub .from {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: inherit;
+  text-overflow: ellipsis;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* Every gesture here is ours: one finger pans or draws, two zoom */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--press-2) 1px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.stage.grabbing {
+  cursor: grabbing;
+}
+
+.stage.tooling {
+  cursor: crosshair;
+}
+
+.stage.tool-eraser {
+  cursor: cell;
+}
+
+.stage.tool-text {
+  cursor: text;
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 3px #0000001a, 0 10px 40px #0000001f;
+  transform-origin: 0 0;
+}
+
+.sheet.glide {
+  transition: transform 0.34s var(--ease), width 0.34s var(--ease), height 0.34s var(--ease);
+}
+
+.sheet img,
+.sheet .ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.sheet .ink {
+  overflow: visible;
+}
+
+/* A drawing that just came from an agent is uncovered left to right, as if being drawn */
+.sheet.reveal img {
+  animation: reveal 0.9s var(--ease);
+}
+
+@keyframes reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.3;
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+.sheet.swap img {
+  animation: fade 0.28s ease;
+}
+
+.idle {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  cursor: default;
+}
+
+.idle:empty {
+  display: none;
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 11px;
+  border-radius: 18px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-2);
+  transform: translateX(-50%);
+  animation: note-in 0.4s var(--ease);
+  pointer-events: none;
+}
+
+.note.out {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.94);
+  }
+}
+
+.zoom {
+  position: absolute;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  cursor: default;
+}
+
+/* On a narrow screen the tools take the bottom: the zoom buttons move up out of their way */
+@media (max-width: 699px) {
+  .drawing .zoom {
+    top: 12px;
+    bottom: auto;
+  }
+}
+
+.zoom .ibtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.zoom-pct {
+  min-width: 52px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-pct:active {
+  background: var(--press);
+}
+
+/* ---------- Tools (drawing by hand) ---------- */
+.tools {
+  position: absolute;
+  left: 50%;
+  /* Above the shell's handle, which owns the bottom-center edge */
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 20px);
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  transform: translateX(-50%);
+  cursor: default;
+  animation: tools-in 0.34s var(--ease);
+}
+
+@keyframes tools-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px);
+  }
+}
+
+.tool {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--text-2);
+  transition: background 0.14s ease, color 0.14s ease, transform 0.12s var(--ease);
+}
+
+.tool:active {
+  transform: scale(0.9);
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+@media (hover: hover) {
+  .tool:not([aria-pressed="true"]):hover {
+    background: var(--press);
+  }
+}
+
+.tools-sep {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #00000026;
+}
+
+.wdot {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  transform: translateX(-50%);
+  animation: pop-up 0.18s var(--ease);
+}
+
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.94);
+  }
+}
+
+.pop .tool {
+  width: 40px;
+  height: 40px;
+}
+
+.pop .swatch {
+  width: 26px;
+  height: 26px;
+}
+
+.pop [aria-pressed="true"] .swatch {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--blue);
+}
+
+.text-ed {
+  position: absolute;
+  z-index: 4;
+  min-width: 40px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: 2px solid #3182f666;
+  outline-offset: 4px;
+  border-radius: 2px;
+  background: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", sans-serif;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: pre;
+  resize: none;
+  cursor: text;
+}
+
+.only-narrow {
+  display: grid;
+}
+
+.hide-narrow {
+  display: none;
+}
+
+@media (min-width: 860px) {
+  .draw {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .side,
+  .main {
+    position: static;
+    transform: none !important;
+    visibility: visible;
+    transition: none;
+  }
+
+  .side {
+    border-right: 1px solid var(--line);
+  }
+
+  .list {
+    grid-template-columns: 1fr;
+  }
+
+  .card.on {
+    background: var(--press);
+  }
+
+  .only-narrow {
+    display: none;
+  }
+
+  .hide-narrow {
+    display: inline-flex;
+  }
+
+  .bar {
+    padding: 0 12px;
+  }
+}
+
+</style>
+</head>
+<body>
+<noscript>그림판은 JavaScript가 필요해요.</noscript>
+<div id="app" class="draw">
+  <aside class="side" aria-label="그림 목록">
+    <header class="side-head">
+      <h1>그림판</h1>
+      <button type="button" class="btn soft" data-act="new"></button>
+    </header>
+    <div id="list" class="list scroll"></div>
+  </aside>
+  <main id="main" class="main">
+    <header id="bar" class="bar"></header>
+    <div id="stage" class="stage">
+      <div id="sheet" class="sheet" hidden>
+        <img id="pic" alt="" draggable="false">
+        <svg id="ink" class="ink" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div id="idle" class="idle"></div>
+      <div id="note" class="note" role="status" hidden></div>
+      <div id="zoom" class="zoom" hidden></div>
+      <div id="tools" class="tools" hidden></div>
+    </div>
+  </main>
+</div>
+<div id="toasts" class="toasts"></div>
+<script type="module">
+// Desk kit: what the memo and draw apps share — the token, the API, live updates, "seen" marks,
+// time in words, icons, toasts and menus. Each app's page is this file followed by its own.
+const TOKEN_KEY = "agent-dash-token";
+// Shared with the shell, which counts unread items for the dock from the same marks
+const SEEN_KEY = "herdr-desk-seen";
+const DAY_MS = 86_400_000;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// name: path data, or [markup, "fill"] for solid glyphs
+const ICONS = {
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  x: "M6 6l12 12M18 6 6 18",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6",
+  back: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
+  more: ['<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>', "fill"],
+  pin: "M9 4h6l-.8 5.6 3.6 4.4H6.2l3.6-4.4zM12 14v6.5",
+  copy: "M9 9h9.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H10.5A1.5 1.5 0 0 1 9 19zM5 15V5.5A1.5 1.5 0 0 1 6.5 4H15",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M9 7V4h6v3",
+  edit: "M4 20h4L19.5 8.5l-4-4L4 16zM13.5 6.5l4 4",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  sparkle: ['<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>', "fill"],
+  download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+  hand: "M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5",
+  marker: "M14 4.5l5.5 5.5-8 8H6v-5.5zM4 21h9",
+  eraser: "M9 20h11M5.6 14.6l8-8a2 2 0 0 1 2.8 0l3 3a2 2 0 0 1 0 2.8L13 19H9l-3.4-3.4a.7.7 0 0 1 0-1zM10 10.2l5.8 5.8",
+  shapes: "M4.5 3.5h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM16 11a5 5 0 1 1 0 10 5 5 0 0 1 0-10z",
+  arrow: "M6 18 18 6M9.5 6H18v8.5",
+  square: "M6 4.5h12A1.5 1.5 0 0 1 19.5 6v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5z",
+  circle: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+  text: "M5 7V4.5h14V7M12 4.5v15M9 19.5h6",
+  undo: "M4 9h10a5.5 5.5 0 0 1 0 11H9M4 9l4-4M4 9l4 4",
+  redo: "M20 9H10a5.5 5.5 0 0 0 0 11h5M20 9l-4-4M20 9l-4 4",
+  fit: "M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4",
+  out: "M14 5h5v5M19 5l-8 8M11 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V13",
+  note: "M6.5 3H15l4 4v12.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM9 10.5h6M9 14h6M9 17.5h3",
+  tasks: "M4 7l2 2 3.2-4M4 16l2 2 3.2-4M13 7.5h7M13 16.5h7",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1",
+  image: "M5.5 4.5h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1zM4.5 16l4.5-4.5 4 4 2.5-2.5 4 4M15 9.2a.7.7 0 1 0 0 .1",
+  plug: "M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4",
+};
+
+function icon(name, size = 20) {
+  const glyph = ICONS[name] ?? ICONS.x;
+  const solid = Array.isArray(glyph);
+  const body = solid ? glyph[0] : `<path d="${glyph}"/>`;
+  const paint = solid ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
+  return `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" ${paint} aria-hidden="true">${body}</svg>`;
+}
+
+// ---------- Token and API ----------
+
+// Kept with the origin: a link an agent prints (it never carries the token) opens in a new tab
+function takeToken() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const token = params.get("t");
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    return token || localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return token;
+  }
+}
+
+const DESK = { token: takeToken() };
+
+class ApiError extends Error {
+  constructor(status, data) {
+    super(data?.error || `서버 응답 ${status}`);
+    this.status = status;
+    this.data = data ?? {};
+  }
+}
+
+/** GET, or POST when there is a body. Throws ApiError (status 0: the server did not answer). */
+async function api(path, body) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Agent-Dash-Token": DESK.token ?? "", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, { error: "서버에 닿지 않아요" });
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(response.status, data);
+  return data;
+}
+
+// ---------- Inside the shell ----------
+
+const inShell = () => window.parent !== window;
+
+/** On screen: the tab is visible and, inside the shell, this app is the open one. */
+function isFront() {
+  if (document.hidden) return false;
+  try {
+    const win = window.frameElement?.parentElement;
+    return win ? win.classList.contains("on") : true;
+  } catch {
+    return true;
+  }
+}
+
+/** Ask the shell for another app, e.g. the dashboard on the agent that wrote this. */
+function openInShell(app, rest = "") {
+  if (inShell()) window.parent.postMessage({ type: "herdr:open", app, rest }, location.origin);
+  else location.href = `/#app=${app}${rest ? `&${rest}` : ""}`;
+}
+
+/** A link the shell hands an app that is already open (#app=memo&id=… → "id=…"). */
+function onShellLink(open) {
+  addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.data?.type !== "herdr:link") return;
+    const id = new URLSearchParams(String(event.data.rest ?? "")).get("id");
+    if (id && /^[a-z0-9]{4,16}$/.test(id)) open(id);
+  });
+}
+
+/** Calls onChange when anything of `kind` changes on disk. Quick while on screen, slow otherwise. */
+function watch(kind, onChange, onState) {
+  let last = null;
+  let timer = 0;
+  const tick = async () => {
+    clearTimeout(timer);
+    try {
+      const revs = await api("/api/desk/rev");
+      onState?.("ok");
+      if (last !== null && revs[kind] !== last) onChange();
+      last = revs[kind];
+    } catch (error) {
+      onState?.(error.status === 401 ? "token" : "offline");
+    }
+    timer = setTimeout(tick, isFront() ? 1000 : 4000);
+  };
+  tick();
+  // Coming back (tab shown, app brought forward in the shell): no waiting for the slow turn
+  document.addEventListener("visibilitychange", () => document.hidden || tick());
+  addEventListener("focus", tick);
+  return tick;
+}
+
+// ---------- Seen marks ----------
+
+function seenLoad() {
+  try {
+    const state = JSON.parse(localStorage.getItem(SEEN_KEY) || "null");
+    if (state?.base) return state;
+  } catch {
+    // unreadable: start over below
+  }
+  // First visit: what is already there is not news
+  const fresh = { base: Date.now(), ids: {} };
+  seenSave(fresh);
+  return fresh;
+}
+
+function seenSave(state) {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(state));
+  } catch {
+    // storage unavailable: unread marks last until reload
+  }
+}
+
+let SEEN = seenLoad();
+addEventListener("storage", (event) => event.key === SEEN_KEY && (SEEN = seenLoad()));
+
+// Keyed by kind: ids are the second something was made, so a memo and a drawing can share one
+const seenKey = (item) => `${item.kind}:${item.id}`;
+const isUnread = (item) => item.by === "ai" && item.updated > (SEEN.ids[seenKey(item)] ?? SEEN.base);
+
+function markSeen(item) {
+  if (!isUnread(item)) return false;
+  SEEN = seenLoad();
+  SEEN.ids[seenKey(item)] = item.updated;
+  const ids = Object.entries(SEEN.ids);
+  if (ids.length > 500) SEEN.ids = Object.fromEntries(ids.sort((a, b) => b[1] - a[1]).slice(0, 400));
+  seenSave(SEEN);
+  return true;
+}
+
+// ---------- Time in words ----------
+
+function dayStart(ms) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+const daysAgo = (ms) => Math.round((dayStart(Date.now()) - dayStart(ms)) / DAY_MS);
+const clock = (ms) => new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit" }).format(ms);
+
+function monthDay(ms) {
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat("ko-KR", sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" }).format(ms);
+}
+
+/** Short, for lists: 방금 · 5분 전 · 오후 2:10 · 어제 · 3일 전 · 12월 2일 */
+function timeAgo(ms) {
+  const sec = (Date.now() - ms) / 1000;
+  if (sec < 45) return "방금";
+  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))}분 전`;
+  const days = daysAgo(ms);
+  if (days <= 0) return clock(ms);
+  if (days === 1) return "어제";
+  if (days < 7) return `${days}일 전`;
+  return monthDay(ms);
+}
+
+/** Whole, for a header: 오늘 오전 10:42 · 어제 오후 3:10 · 12월 2일 오전 9:00 */
+function fullTime(ms) {
+  const days = daysAgo(ms);
+  return `${days <= 0 ? "오늘" : days === 1 ? "어제" : monthDay(ms)} ${clock(ms)}`;
+}
+
+function dayGroup(ms) {
+  const days = daysAgo(ms);
+  if (days <= 0) return "오늘";
+  if (days === 1) return "어제";
+  if (days < 7) return "이번 주";
+  if (days < 31) return "이번 달";
+  return "이전";
+}
+
+// ---------- Small UI ----------
+
+const byChip = (item) => (item.by === "ai" ? `<span class="chip ai">${icon("sparkle", 12)}AI</span>` : '<span class="chip">나</span>');
+
+function toast(text, { action, run, ms = 3200 } = {}) {
+  const host = $("#toasts");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action)}</button>` : ""}`;
+  let timer = 0;
+  const close = () => {
+    clearTimeout(timer);
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 220);
+  };
+  el.querySelector("button")?.addEventListener("click", () => {
+    close();
+    run?.();
+  });
+  // One at a time: a new message replaces the last
+  host.replaceChildren(el);
+  timer = setTimeout(close, action ? Math.max(ms, 5000) : ms);
+  return close;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
+/** items: [{ icon, label, danger, run }]. A bottom sheet on a phone, a popover under `anchor` elsewhere. */
+function openMenu(anchor, items, title = "") {
+  const dim = document.createElement("div");
+  dim.className = "menu-dim";
+  const menu = document.createElement("div");
+  menu.className = "menu";
+  menu.setAttribute("role", "menu");
+  menu.innerHTML =
+    (title ? `<div class="menu-title">${esc(title)}</div>` : "") +
+    items.map((item, i) => `<button type="button" role="menuitem" data-i="${i}" class="${item.danger ? "danger" : ""}">${icon(item.icon, 20)}${esc(item.label)}</button>`).join("");
+  const close = () => {
+    dim.remove();
+    menu.remove();
+    removeEventListener("keydown", onKey, true);
+    anchor?.focus?.({ preventScroll: true });
+  };
+  const onKey = (event) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    close();
+  };
+  dim.addEventListener("click", close);
+  menu.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-i]");
+    if (!button) return;
+    close();
+    items[Number(button.dataset.i)].run();
+  });
+  addEventListener("keydown", onKey, true);
+  document.body.append(dim, menu);
+  if (innerWidth >= 700 && anchor) {
+    const at = anchor.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    menu.style.top = `${Math.min(at.bottom + 6, innerHeight - box.height - 12)}px`;
+    menu.style.left = `${Math.max(12, Math.min(at.right - box.width, innerWidth - box.width - 12))}px`;
+  }
+  // Focus goes to the menu, not its first item: arrow keys and Tab start from here, and a
+  // finger does not see a ring around an item it never chose
+  menu.tabIndex = -1;
+  menu.focus({ preventScroll: true });
+  return close;
+}
+
+/** The screen for "nothing here yet" and for "not connected". `says` are things to tell an agent. */
+function blankView({ art, title, text, says = [], cta = "" }) {
+  return `<div class="blank">
+    <div class="blank-art">${icon(art, 36)}</div>
+    <h2>${esc(title)}</h2>
+    <p>${text}</p>
+    ${says.length ? `<div class="says">${says.map((s) => `<button type="button" class="say" data-say="${esc(s)}">${icon("copy", 18)}<b>“${esc(s)}”</b></button>`).join("")}</div>` : ""}
+    ${cta}
+  </div>`;
+}
+
+const tokenView = () =>
+  blankView({
+    art: "plug",
+    title: "연결이 필요해요",
+    text: "이 브라우저에서 처음 열었거나 연결이 끊겼어요.<br>터미널에서 <code>desk open</code> 을 실행하면 바로 연결돼요.",
+    cta: '<button type="button" class="btn lg soft" data-act="retry">다시 시도</button>',
+  });
+
+// A phrase to say to an agent: tapping it copies it
+document.addEventListener("click", async (event) => {
+  const say = event.target.closest("[data-say]");
+  if (say && (await copyText(say.dataset.say))) toast("복사했어요. 에이전트에게 붙여넣어 보세요");
+});
+
+// Ink: what a person draws over a board. Items are plain data in the board's own coordinates
+// (bin/desk_store.py draws the same shapes for PNG previews — keep the two in step):
+//   { id, t: "pen" | "hl",                      c, w, p: [x0, y0, x1, y1, …] }
+//   { id, t: "line" | "arrow" | "rect" | "ellipse", c, w, p: [x0, y0, x1, y1] }
+//   { id, t: "text",                            c, w, s: size, p: [x, baseline], text }
+const INK_COLORS = ["#191f28", "#f04452", "#fe9800", "#ffc342", "#03b26c", "#3182f6", "#8b5cf6"];
+const INK_COLOR_NAMES = ["검정", "빨강", "주황", "노랑", "초록", "파랑", "보라"];
+const INK_WIDTHS = [3, 6, 12];
+const INK_TEXT_SIZES = [20, 30, 46];
+const INK_DEFS =
+  '<defs><marker id="iah" viewBox="0 0 10 10" refX="7.4" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1.2 1.6 9 5 1.2 8.4Z" fill="context-stroke" stroke="context-stroke" stroke-width="1" stroke-linejoin="round"/></marker></defs>';
+
+const inkId = () => Math.random().toString(36).slice(2, 10);
+const n1 = (n) => Math.round(n * 10) / 10;
+
+/** A smooth line through the points: curves between midpoints, so corners of a fast stroke round off. */
+function inkPath(p) {
+  if (p.length < 4) return `M${p[0]} ${p[1]}l0.01 0`;
+  let d = `M${p[0]} ${p[1]}`;
+  for (let i = 2; i < p.length - 2; i += 2) {
+    d += `Q${p[i]} ${p[i + 1]} ${n1((p[i] + p[i + 2]) / 2)} ${n1((p[i + 1] + p[i + 3]) / 2)}`;
+  }
+  return `${d}L${p[p.length - 2]} ${p[p.length - 1]}`;
+}
+
+function inkEl(it) {
+  const p = it.p;
+  const stroke = `fill="none" stroke="${it.c}" stroke-width="${it.w}" stroke-linecap="round" stroke-linejoin="round"`;
+  switch (it.t) {
+    case "pen":
+      return `<path data-ink="${it.id}" d="${inkPath(p)}" ${stroke}/>`;
+    case "hl":
+      return `<path data-ink="${it.id}" d="${inkPath(p)}" ${stroke} opacity="0.35"/>`;
+    case "line":
+    case "arrow":
+      return `<line data-ink="${it.id}" x1="${p[0]}" y1="${p[1]}" x2="${p[2]}" y2="${p[3]}" ${stroke}${it.t === "arrow" ? ' marker-end="url(#iah)"' : ""}/>`;
+    case "rect":
+      return `<rect data-ink="${it.id}" x="${Math.min(p[0], p[2])}" y="${Math.min(p[1], p[3])}" width="${Math.abs(p[2] - p[0])}" height="${Math.abs(p[3] - p[1])}" rx="10" ${stroke}/>`;
+    case "ellipse":
+      return `<ellipse data-ink="${it.id}" cx="${(p[0] + p[2]) / 2}" cy="${(p[1] + p[3]) / 2}" rx="${Math.abs(p[2] - p[0]) / 2}" ry="${Math.abs(p[3] - p[1]) / 2}" ${stroke}/>`;
+    case "text":
+      return `<text data-ink="${it.id}" x="${p[0]}" y="${p[1]}" fill="${it.c}" font-size="${it.s}" font-weight="600" style="font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',Pretendard,'Noto Sans KR',sans-serif">${String(it.text)
+        .split("\n")
+        .map((line, i) => `<tspan x="${p[0]}" dy="${i ? "1.3em" : 0}">${esc(line) || " "}</tspan>`)
+        .join("")}</text>`;
+    default:
+      return "";
+  }
+}
+
+const inkMarkup = (items) => INK_DEFS + items.map(inkEl).join("");
+
+function segDist(x, y, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0;
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+}
+
+/** Whether a point within `r` touches the item (the eraser). Shapes and text count anywhere inside. */
+function inkHit(it, x, y, r) {
+  const p = it.p;
+  const reach = r + it.w / 2;
+  if (it.t === "text") {
+    const lines = String(it.text).split("\n");
+    const width = Math.max(...lines.map((l) => [...l].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e80 ? 1 : 0.6), 0))) * it.s;
+    return x >= p[0] - r && x <= p[0] + width + r && y >= p[1] - it.s - r && y <= p[1] + (lines.length - 1) * it.s * 1.3 + it.s * 0.3 + r;
+  }
+  if (it.t === "rect" || it.t === "ellipse") {
+    return x >= Math.min(p[0], p[2]) - reach && x <= Math.max(p[0], p[2]) + reach && y >= Math.min(p[1], p[3]) - reach && y <= Math.max(p[1], p[3]) + reach;
+  }
+  if (p.length < 4) return Math.hypot(x - p[0], y - p[1]) <= reach;
+  for (let i = 0; i < p.length - 2; i += 2) {
+    if (segDist(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= reach) return true;
+  }
+  return false;
+}
+
+/** The drawing with the ink on top, as one SVG (thumbnails, PNG export). */
+function inkCompose(svg, items) {
+  return items.length ? svg.replace(/<\/svg>\s*$/, `<g>${inkMarkup(items)}</g></svg>`) : svg;
+}
+
+// Draw: boards agents drew with `desk draw` (SVG), shown as they arrive, and tools to draw over
+// them by hand. The picture is an <img> (an agent's SVG never runs as markup here); the ink is ours.
+const D = {
+  items: null, // the list; null until the first answer
+  state: "ok", // ok | token | offline
+  open: null, // id of the board on screen
+  board: null, // that board: { id, title, svg, ink, w, h, vb, rev, … }
+  picUrl: "",
+  cam: { x: 0, y: 0, z: 1, auto: true }, // screen = board × z + (x, y); auto: still as fitted
+  mode: "view", // view | draw
+  tool: "pen", // hand pen hl eraser arrow line rect ellipse text
+  shape: "arrow", // the shape the shapes button stands for
+  color: null, // index into INK_COLORS; null until first picked (see enterDraw)
+  width: 1,
+  pop: null, // open popover: shape | color | width
+  ink: [],
+  undo: [],
+  redo: [],
+  dirty: false,
+  saving: false,
+  thumbs: new Map(), // id → { rev, url }
+  enter: new Set(),
+};
+const LAST_KEY = "herdr-draw-open";
+const SAYS = ["방금 설명한 구조를 그림판에 그려줘", "이 흐름을 그림판에 순서도로 그려줘"];
+const SHAPES = { arrow: ["arrow", "화살표 (A)"], line: ["minus", "선 (L)"], rect: ["square", "사각형 (R)"], ellipse: ["circle", "원 (O)"] };
+
+const stage = $("#stage");
+const sheet = $("#sheet");
+const pic = $("#pic");
+const inkSvg = $("#ink");
+const wide = () => innerWidth >= 860;
+const itemOf = (id) => D.items?.find((i) => i.id === id) ?? null;
+const color = () => INK_COLORS[D.color ?? 0];
+const drawCta = `<button type="button" class="btn lg primary" data-act="new">${icon("edit", 20)}직접 그리기</button>`;
+
+// ---------- List ----------
+
+function cardHtml(item) {
+  const on = item.id === D.open;
+  const cached = D.thumbs.get(item.id);
+  const src = cached?.rev === item.rev ? ` src="${cached.url}" class="ready"` : "";
+  return `<button type="button" class="card ${on ? "on" : ""} ${D.enter.has(item.id) ? "enter" : ""}" data-act="open" data-id="${item.id}"${on ? ' aria-current="true"' : ""}>
+    <span class="thumb"><img alt="" data-thumb="${item.id}" data-rev="${esc(item.rev)}"${src}></span>
+    <span class="card-top">${isUnread(item) ? '<i class="unread" role="img" aria-label="새 그림"></i>' : ""}<b class="card-title">${esc(item.title)}</b></span>
+    <span class="card-meta">${byChip(item)}<span class="where">${item.by === "ai" && item.where ? esc(item.where) : ""}</span><time>${timeAgo(item.updated)}</time></span>
+  </button>`;
+}
+
+function emptyHtml() {
+  return blankView({ art: "image", title: "아직 그림이 없어요", text: "AI에게 이렇게 말하면 여기에 바로 그려져요.", says: SAYS, cta: drawCta });
+}
+
+function stateHtml() {
+  if (D.state === "token") return tokenView();
+  return blankView({
+    art: "plug",
+    title: "서버에 닿지 않아요",
+    text: "화면 서버가 꺼져 있는 것 같아요.<br>터미널에서 <code>desk open</code> 을 실행하면 켜져요.",
+    cta: '<button type="button" class="btn lg soft" data-act="retry">다시 시도</button>',
+  });
+}
+
+function renderList() {
+  const el = $("#list");
+  if (D.state !== "ok" && !D.items) el.innerHTML = wide() ? "" : stateHtml();
+  else if (!D.items) el.innerHTML = [0, 1].map(() => '<div class="skel-card"><i class="skel"></i><i class="skel" style="width:64%"></i><i class="skel" style="width:36%"></i></div>').join("");
+  else if (!D.items.length) el.innerHTML = wide() ? '<div class="none">아직 그림이 없어요</div>' : emptyHtml();
+  else {
+    el.innerHTML = D.items.map(cardHtml).join("");
+    D.enter.clear();
+    loadThumbs();
+  }
+}
+
+async function getBoard(id) {
+  const board = await api(`/api/desk/draw?id=${encodeURIComponent(id)}`);
+  const box = (board.svg.match(/viewBox="([^"]+)"/)?.[1] ?? "").split(/[\s,]+/).map(Number);
+  board.vb = box.length === 4 && box.every(Number.isFinite) ? box : [0, 0, board.w, board.h];
+  return board;
+}
+
+function keepThumb(board) {
+  const old = D.thumbs.get(board.id);
+  if (old?.rev === board.rev) return old.url;
+  if (old) URL.revokeObjectURL(old.url);
+  const url = URL.createObjectURL(new Blob([inkCompose(board.svg, board.ink)], { type: "image/svg+xml" }));
+  D.thumbs.set(board.id, { rev: board.rev, url });
+  return url;
+}
+
+let thumbRun = 0;
+async function loadThumbs() {
+  const run = ++thumbRun;
+  for (const img of $$("#list img[data-thumb]:not(.ready)")) {
+    if (run !== thumbRun) return;
+    const id = img.dataset.thumb;
+    try {
+      const board = D.board?.id === id && D.board.rev === img.dataset.rev ? D.board : await getBoard(id);
+      const url = keepThumb(board);
+      if (img.isConnected) {
+        img.src = url;
+        img.classList.add("ready");
+      }
+    } catch {
+      // the card keeps its blank paper
+    }
+  }
+}
+
+// ---------- Board ----------
+
+const clampZ = (z) => Math.min(8, Math.max(0.05, z));
+let glideTimer = 0;
+
+function glide() {
+  sheet.classList.add("glide");
+  clearTimeout(glideTimer);
+  glideTimer = setTimeout(() => sheet.classList.remove("glide"), 380);
+}
+
+function applyCam() {
+  if (!D.board) return;
+  const { x, y, z } = D.cam;
+  sheet.style.width = `${D.board.vb[2] * z}px`;
+  sheet.style.height = `${D.board.vb[3] * z}px`;
+  sheet.style.transform = `translate(${x}px, ${y}px)`;
+  const pct = $(".zoom-pct");
+  if (pct) pct.textContent = `${Math.round(z * 100)}%`;
+}
+
+function fit(smooth = false) {
+  const box = stage.getBoundingClientRect();
+  if (!D.board || !box.width) return;
+  const pad = box.width >= 700 ? 40 : 14;
+  // Drawing: the tools sit over the bottom, so the paper stays clear of them
+  const bottom = D.mode === "draw" ? 104 : pad + 8;
+  const [, , w, h] = D.board.vb;
+  const z = clampZ(Math.min((box.width - pad * 2) / w, (box.height - pad - bottom) / h, 2));
+  D.cam = { z, x: (box.width - w * z) / 2, y: pad + (box.height - pad - bottom - h * z) / 2, auto: true };
+  if (smooth) glide();
+  applyCam();
+}
+
+function zoomAt(sx, sy, z) {
+  z = clampZ(z);
+  const k = z / D.cam.z;
+  D.cam = { z, x: sx - (sx - D.cam.x) * k, y: sy - (sy - D.cam.y) * k, auto: false };
+  applyCam();
+}
+
+function zoomBy(factor) {
+  const box = stage.getBoundingClientRect();
+  glide();
+  zoomAt(box.width / 2, box.height / 2, D.cam.z * factor);
+}
+
+function drawInk() {
+  inkSvg.setAttribute("viewBox", D.board.vb.join(" "));
+  inkSvg.innerHTML = inkMarkup(D.ink);
+}
+
+function setPic(svg, how) {
+  const old = D.picUrl;
+  D.picUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  pic.src = D.picUrl;
+  sheet.classList.remove("reveal", "swap");
+  void sheet.offsetWidth; // restart the animation
+  sheet.classList.add(how);
+  if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+}
+
+let noteTimer = 0;
+function showNote(text) {
+  const el = $("#note");
+  el.innerHTML = `${icon("sparkle", 15)}${esc(text)}`;
+  el.classList.remove("out");
+  el.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => {
+    el.classList.add("out");
+    noteTimer = setTimeout(() => (el.hidden = true), 320);
+  }, 2600);
+}
+
+function renderBar() {
+  const bar = $("#bar");
+  const b = D.board;
+  if (!b) {
+    bar.innerHTML = "";
+    return;
+  }
+  if (D.mode === "draw") {
+    bar.innerHTML = `<button type="button" class="ibtn only-narrow" data-act="done" aria-label="완료하고 돌아가기">${icon("back", 24)}</button>
+      <div class="bar-title"><span class="bar-name">${esc(b.title)}</span><span class="bar-sub" id="save-state" aria-live="polite">직접 그리는 중</span></div>
+      <span class="grow"></span>
+      <button type="button" class="ibtn" data-act="undo" aria-label="실행 취소" title="실행 취소 (⌘Z)" ${D.undo.length ? "" : "disabled"}>${icon("undo")}</button>
+      <button type="button" class="ibtn" data-act="redo" aria-label="다시 실행" title="다시 실행 (⇧⌘Z)" ${D.redo.length ? "" : "disabled"}>${icon("redo")}</button>
+      <button type="button" class="btn sm primary" data-act="done">완료</button>`;
+    return;
+  }
+  const from = b.by === "ai" && b.agent ? `<button type="button" class="from" data-act="from" title="이 그림을 그린 세션 보기">${esc(b.where || b.agent)}</button>` : "";
+  bar.innerHTML = `<button type="button" class="ibtn only-narrow" data-act="back" aria-label="목록으로">${icon("back", 24)}</button>
+    <div class="bar-title"><button type="button" class="bar-name" data-act="rename" title="이름 바꾸기">${esc(b.title)}</button>
+      <span class="bar-sub">${byChip(b)}<span>${fullTime(b.updated)}</span>${from}</span></div>
+    <span class="grow"></span>
+    <button type="button" class="btn sm soft" data-act="draw" title="이 그림 위에 직접 그리기">${icon("edit", 16)}그리기</button>
+    <button type="button" class="ibtn hide-narrow" data-act="copy-img" aria-label="이미지 복사" title="이미지 복사">${icon("copy")}</button>
+    <button type="button" class="ibtn hide-narrow" data-act="save-img" aria-label="PNG로 저장" title="PNG로 저장">${icon("download")}</button>
+    <button type="button" class="ibtn" data-act="more" aria-label="더 보기">${icon("more")}</button>`;
+}
+
+function renderZoom() {
+  $("#zoom").innerHTML = `<button type="button" class="ibtn" data-act="zoom-out" aria-label="축소">${icon("minus", 18)}</button>
+    <button type="button" class="zoom-pct" data-act="fit" title="화면에 맞추기 (F)">100%</button>
+    <button type="button" class="ibtn" data-act="zoom-in" aria-label="확대">${icon("plus", 18)}</button>`;
+  applyCam();
+}
+
+function showMain(on) {
+  $("#app").classList.toggle("has-open", on);
+}
+
+function renderIdle() {
+  sheet.hidden = true;
+  $("#zoom").hidden = true;
+  $("#tools").hidden = true;
+  $("#bar").innerHTML = "";
+  if (D.state !== "ok" && !D.items) $("#idle").innerHTML = stateHtml();
+  else if (D.items && !D.items.length) $("#idle").innerHTML = emptyHtml();
+  else $("#idle").innerHTML = D.items ? '<div class="blank"><p>왼쪽에서 그림을 골라 주세요</p></div>' : "";
+}
+
+function setBoard(board, how) {
+  D.board = board;
+  D.ink = board.ink;
+  D.undo = [];
+  D.redo = [];
+  D.dirty = false;
+  $("#idle").innerHTML = "";
+  sheet.hidden = false;
+  $("#zoom").hidden = false;
+  setPic(board.svg, how);
+  drawInk();
+  renderBar();
+  renderZoom();
+  fit();
+  keepThumb(board);
+}
+
+function seeOpen() {
+  const item = itemOf(D.open);
+  if (item && isFront() && markSeen(item)) renderList();
+}
+
+async function openBoard(id, { nav = true, arrived = false } = {}) {
+  if (D.mode === "draw") await leaveDraw();
+  D.open = id;
+  renderList();
+  showMain(true);
+  if (nav && !wide() && !history.state?.draw) history.pushState({ draw: id }, "");
+  let board;
+  try {
+    board = await getBoard(id);
+  } catch (error) {
+    if (D.open !== id) return;
+    toast(error.status === 404 ? "그 그림을 찾지 못했어요" : "그림을 불러오지 못했어요");
+    closeBoard();
+    return;
+  }
+  if (D.open !== id) return;
+  setBoard(board, arrived ? "reveal" : "swap");
+  if (arrived) showNote("AI가 방금 그렸어요");
+  seeOpen();
+  try {
+    localStorage.setItem(LAST_KEY, id);
+  } catch {
+    // not remembered across reloads
+  }
+}
+
+/** The open board changed on disk: take the new picture, and the ink unless we are mid-drawing. */
+async function reloadBoard() {
+  const id = D.open;
+  let board;
+  try {
+    board = await getBoard(id);
+  } catch {
+    return;
+  }
+  if (D.open !== id || !D.board) return;
+  const before = D.board;
+  const mine = D.mode === "draw" && (D.dirty || D.saving);
+  D.board = board;
+  if (mine) board.ink = D.ink;
+  else if (JSON.stringify(board.ink) !== JSON.stringify(D.ink)) {
+    D.ink = board.ink;
+    D.undo = [];
+    D.redo = [];
+    drawInk();
+  }
+  if (board.svg !== before.svg) {
+    setPic(board.svg, "reveal");
+    drawInk();
+    if (D.cam.auto || board.vb.join() !== before.vb.join()) fit(true);
+    if (board.by === "ai") showNote("AI가 방금 고쳐 그렸어요");
+  }
+  renderBar();
+  keepThumb(board);
+  seeOpen();
+}
+
+function closeBoard() {
+  D.open = null;
+  D.board = null;
+  D.mode = "view";
+  $("#app").classList.remove("drawing");
+  showMain(false);
+  renderList();
+  renderIdle();
+}
+
+function goBack() {
+  if (history.state?.draw) history.back();
+  else closeBoard();
+}
+
+// ---------- Drawing by hand ----------
+
+function setSave(text) {
+  const el = $("#save-state");
+  if (el) el.textContent = text;
+}
+
+function renderTools() {
+  const el = $("#tools");
+  el.hidden = D.mode !== "draw";
+  if (el.hidden) return;
+  const shapeOn = D.tool in SHAPES;
+  const tool = (name, glyph, label, on = D.tool === name) => `<button type="button" class="tool" data-tool="${name}" aria-pressed="${on}" aria-label="${label}" title="${label}">${icon(glyph, 22)}</button>`;
+  let pop = "";
+  if (D.pop === "shape") pop = Object.entries(SHAPES).map(([name, [glyph, label]]) => tool(name, glyph, label)).join("");
+  if (D.pop === "color") pop = INK_COLORS.map((c, i) => `<button type="button" class="tool" data-color="${i}" aria-pressed="${i === (D.color ?? 0)}" aria-label="${INK_COLOR_NAMES[i]}" title="${INK_COLOR_NAMES[i]}"><i class="swatch" style="background:${c}"></i></button>`).join("");
+  if (D.pop === "width") pop = INK_WIDTHS.map((_, i) => `<button type="button" class="tool" data-width="${i}" aria-pressed="${i === D.width}" aria-label="${["가늘게", "보통", "굵게"][i]}" title="${["가늘게", "보통", "굵게"][i]}"><i class="wdot" style="width:${6 + i * 6}px;height:${6 + i * 6}px"></i></button>`).join("");
+  el.innerHTML =
+    tool("hand", "hand", "이동 (H)") +
+    tool("pen", "edit", "펜 (P)") +
+    tool("hl", "marker", "형광펜 (M)") +
+    tool("eraser", "eraser", "지우개 (E)") +
+    `<button type="button" class="tool" data-pop="shape" aria-pressed="${shapeOn}" aria-label="도형" title="도형" aria-expanded="${D.pop === "shape"}">${icon(SHAPES[D.shape][0], 22)}</button>` +
+    tool("text", "text", "글자 (T)") +
+    '<span class="tools-sep"></span>' +
+    `<button type="button" class="tool" data-pop="color" aria-label="색" title="색" aria-expanded="${D.pop === "color"}"><i class="swatch" style="background:${color()}"></i></button>` +
+    `<button type="button" class="tool" data-pop="width" aria-label="굵기" title="굵기" aria-expanded="${D.pop === "width"}"><i class="wdot" style="width:${6 + D.width * 6}px;height:${6 + D.width * 6}px"></i></button>` +
+    (pop ? `<div class="pop" role="group">${pop}</div>` : "");
+  stage.className = `stage ${D.tool === "hand" ? "" : `tooling tool-${D.tool}`}`;
+}
+
+function setTool(name) {
+  if (textEd) commitText();
+  D.tool = name;
+  if (name in SHAPES) D.shape = name;
+  D.pop = null;
+  renderTools();
+}
+
+function closePop() {
+  if (!D.pop) return;
+  D.pop = null;
+  renderTools();
+}
+
+function enterDraw() {
+  if (!D.board || D.mode === "draw") return;
+  D.mode = "draw";
+  // Marking up a drawing reads best in red; a blank sheet starts in black
+  D.color ??= D.board.by === "ai" ? 1 : 0;
+  $("#app").classList.add("drawing");
+  renderBar();
+  renderTools();
+  if (D.cam.auto) fit(true);
+}
+
+async function leaveDraw() {
+  if (D.mode !== "draw") return;
+  if (textEd) commitText();
+  await saveInk();
+  D.mode = "view";
+  D.pop = null;
+  $("#app").classList.remove("drawing");
+  stage.className = "stage";
+  renderTools();
+  renderBar();
+  if (D.cam.auto) fit(true);
+}
+
+/** After any change to the ink: buttons, and a save once the hand rests. */
+function touched() {
+  D.dirty = true;
+  $('[data-act="undo"]')?.toggleAttribute("disabled", !D.undo.length);
+  $('[data-act="redo"]')?.toggleAttribute("disabled", !D.redo.length);
+  clearTimeout(D.saveTimer);
+  D.saveTimer = setTimeout(saveInk, 500);
+}
+
+function commit(next) {
+  D.undo.push(D.ink);
+  if (D.undo.length > 200) D.undo.shift();
+  D.redo = [];
+  D.ink = next;
+  touched();
+}
+
+function undo() {
+  if (!D.undo.length) return;
+  D.redo.push(D.ink);
+  D.ink = D.undo.pop();
+  drawInk();
+  touched();
+}
+
+function redo() {
+  if (!D.redo.length) return;
+  D.undo.push(D.ink);
+  D.ink = D.redo.pop();
+  drawInk();
+  touched();
+}
+
+async function saveInk() {
+  clearTimeout(D.saveTimer);
+  if (!D.dirty || !D.board) return;
+  if (D.saving) {
+    D.again = true;
+    return;
+  }
+  D.saving = true;
+  D.dirty = false;
+  const { id } = D.board;
+  const ink = D.ink;
+  try {
+    const saved = await api("/api/desk/ink", { id, ink });
+    if (D.board?.id === id) Object.assign(D.board, { rev: saved.rev, ink });
+    setSave("저장됐어요");
+  } catch {
+    D.dirty = true;
+    setSave("저장하지 못했어요. 다시 시도할게요");
+    D.saveTimer = setTimeout(saveInk, 4000);
+  } finally {
+    D.saving = false;
+    if (D.again) {
+      D.again = false;
+      saveInk();
+    }
+  }
+  refresh();
+}
+
+const pointers = new Map();
+let act = null; // the gesture in progress: pan | pinch | wait | stroke | shape | erase | text
+let spaceDown = false;
+let textEd = null;
+
+function toBoard(event) {
+  const box = stage.getBoundingClientRect();
+  return [n1(D.board.vb[0] + (event.clientX - box.left - D.cam.x) / D.cam.z), n1(D.board.vb[1] + (event.clientY - box.top - D.cam.y) / D.cam.z)];
+}
+
+function addInkEl(item) {
+  inkSvg.insertAdjacentHTML("beforeend", inkEl(item));
+  return inkSvg.lastElementChild;
+}
+
+function eraseAt(x, y) {
+  const reach = 10 / D.cam.z;
+  const keep = D.ink.filter((it) => !inkHit(it, x, y, reach));
+  if (keep.length === D.ink.length) return;
+  const left = new Set(keep.map((it) => it.id));
+  for (const el of $$("[data-ink]", inkSvg)) if (!left.has(el.dataset.ink)) el.remove();
+  D.ink = keep;
+  act.hit = true;
+}
+
+function cancelAct() {
+  if (!act) return;
+  act.el?.remove();
+  if (act.kind === "erase" && act.hit) {
+    D.ink = act.before;
+    drawInk();
+  }
+  act = null;
+  stage.classList.remove("grabbing");
+}
+
+stage.addEventListener("pointerdown", (event) => {
+  if (!D.board || event.target.closest(".tools, .zoom, .idle, .text-ed")) return;
+  closePop();
+  if (textEd) {
+    commitText();
+    return;
+  }
+  try {
+    stage.setPointerCapture(event.pointerId);
+  } catch {
+    // a pointer the browser no longer tracks: moves still arrive while it stays over the stage
+  }
+  pointers.set(event.pointerId, [event.clientX, event.clientY]);
+  if (pointers.size === 2) {
+    // A second finger: whatever the first began is dropped, and the two zoom and move the board
+    cancelAct();
+    const [a, b] = [...pointers.values()];
+    const box = stage.getBoundingClientRect();
+    act = { kind: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2 - box.left, my: (a[1] + b[1]) / 2 - box.top, cam: { ...D.cam } };
+    return;
+  }
+  if (pointers.size > 2 || act) return;
+  if (D.mode === "view" || D.tool === "hand" || event.button === 1 || spaceDown) {
+    act = { kind: "pan", x: event.clientX, y: event.clientY, cam: { ...D.cam } };
+    stage.classList.add("grabbing");
+    return;
+  }
+  if (event.button !== 0) return;
+  const [x, y] = toBoard(event);
+  if (D.tool === "pen" || D.tool === "hl") {
+    const item = { id: inkId(), t: D.tool, c: color(), w: INK_WIDTHS[D.width] * (D.tool === "hl" ? 4 : 1), p: [x, y] };
+    act = { kind: "stroke", item, el: addInkEl(item) };
+  } else if (D.tool in SHAPES) {
+    const item = { id: inkId(), t: D.tool, c: color(), w: INK_WIDTHS[D.width], p: [x, y, x, y] };
+    act = { kind: "shape", item, el: addInkEl(item) };
+  } else if (D.tool === "eraser") {
+    act = { kind: "erase", before: D.ink, hit: false };
+    eraseAt(x, y);
+  } else if (D.tool === "text") {
+    act = { kind: "text", x, y, cx: event.clientX, cy: event.clientY };
+  }
+});
+
+stage.addEventListener("pointermove", (event) => {
+  if (!pointers.has(event.pointerId)) return;
+  pointers.set(event.pointerId, [event.clientX, event.clientY]);
+  if (!act) return;
+  if (act.kind === "pinch") {
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()];
+    const box = stage.getBoundingClientRect();
+    const z = clampZ((act.cam.z * Math.hypot(a[0] - b[0], a[1] - b[1])) / act.d);
+    const k = z / act.cam.z;
+    D.cam = { z, x: (a[0] + b[0]) / 2 - box.left - (act.mx - act.cam.x) * k, y: (a[1] + b[1]) / 2 - box.top - (act.my - act.cam.y) * k, auto: false };
+    applyCam();
+  } else if (act.kind === "pan") {
+    D.cam = { z: act.cam.z, x: act.cam.x + event.clientX - act.x, y: act.cam.y + event.clientY - act.y, auto: false };
+    applyCam();
+  } else if (act.kind === "stroke") {
+    const p = act.item.p;
+    const steps = event.getCoalescedEvents?.() ?? [];
+    for (const step of steps.length ? steps : [event]) {
+      const [x, y] = toBoard(step);
+      if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) * D.cam.z >= 1.5) p.push(x, y);
+    }
+    act.el.setAttribute("d", inkPath(p));
+  } else if (act.kind === "shape") {
+    [act.item.p[2], act.item.p[3]] = toBoard(event);
+    act.el.remove();
+    act.el = addInkEl(act.item);
+  } else if (act.kind === "erase") {
+    eraseAt(...toBoard(event));
+  }
+});
+
+function endPointer(event) {
+  if (!pointers.delete(event.pointerId) || !act) return;
+  if (act.kind === "pinch" || act.kind === "wait") {
+    // After a pinch the finger still down does nothing until it lifts too
+    act = pointers.size ? { kind: "wait" } : null;
+    return;
+  }
+  if (event.type === "pointercancel") {
+    cancelAct();
+    return;
+  }
+  const done = act;
+  act = null;
+  stage.classList.remove("grabbing");
+  if (done.kind === "stroke") commit([...D.ink, done.item]);
+  else if (done.kind === "shape") {
+    const p = done.item.p;
+    if (Math.hypot(p[2] - p[0], p[3] - p[1]) * D.cam.z < 6) done.el.remove();
+    else commit([...D.ink, done.item]);
+  } else if (done.kind === "erase" && done.hit) {
+    const after = D.ink;
+    D.ink = done.before;
+    commit(after);
+  } else if (done.kind === "text") openText(done);
+}
+
+stage.addEventListener("pointerup", endPointer);
+stage.addEventListener("pointercancel", endPointer);
+
+stage.addEventListener(
+  "wheel",
+  (event) => {
+    if (!D.board || event.target.closest(".idle, .tools")) return;
+    event.preventDefault();
+    if (textEd) commitText();
+    const box = stage.getBoundingClientRect();
+    // Pinch on a trackpad arrives as ctrl+wheel; a plain wheel or two-finger scroll moves the board
+    if (event.ctrlKey || event.metaKey) zoomAt(event.clientX - box.left, event.clientY - box.top, D.cam.z * Math.exp(-event.deltaY * 0.01));
+    else {
+      D.cam = { ...D.cam, x: D.cam.x - event.deltaX, y: D.cam.y - event.deltaY, auto: false };
+      applyCam();
+    }
+  },
+  { passive: false },
+);
+
+stage.addEventListener("dblclick", (event) => {
+  if (D.board && D.mode === "view" && !event.target.closest(".zoom, .idle")) fit(true);
+});
+
+function openText({ x, y, cx, cy }) {
+  const size = INK_TEXT_SIZES[D.width];
+  const box = stage.getBoundingClientRect();
+  const px = size * D.cam.z;
+  const el = document.createElement("textarea");
+  el.className = "text-ed";
+  el.rows = 1;
+  el.spellcheck = false;
+  el.setAttribute("aria-label", "글자 입력");
+  el.style.cssText = `left:${cx - box.left}px;top:${cy - box.top - px * 0.65}px;font-size:${px}px;color:${color()};width:${px}px;height:${px * 1.3}px`;
+  const resize = () => {
+    el.style.width = "0";
+    el.style.height = "0";
+    el.style.width = `${el.scrollWidth + px * 0.6}px`;
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  el.addEventListener("input", resize);
+  el.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    // Enter while composing Hangul only confirms the syllable
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      textEd = null;
+      el.remove();
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      commitText();
+    }
+  });
+  el.addEventListener("blur", () => textEd?.el === el && commitText());
+  stage.append(el);
+  textEd = { el, x, y: n1(y + size * 0.38), size };
+  el.focus({ preventScroll: true });
+}
+
+function commitText() {
+  const ed = textEd;
+  if (!ed) return;
+  textEd = null;
+  const text = ed.el.value.replace(/\s+$/, "");
+  ed.el.remove();
+  if (!text) return;
+  const item = { id: inkId(), t: "text", c: color(), w: 3, s: ed.size, p: [ed.x, ed.y], text };
+  addInkEl(item);
+  commit([...D.ink, item]);
+}
+
+// ---------- Out of the app ----------
+
+async function boardPng() {
+  const [, , w, h] = D.board.vb;
+  const scale = Math.min(3, 4096 / Math.max(w, h));
+  const url = URL.createObjectURL(new Blob([inkCompose(D.board.svg, D.ink)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("png"))), "image/png"));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function copyImage() {
+  try {
+    // The promise form: Safari only accepts a clipboard write started inside the click
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": boardPng() })]);
+    toast("이미지를 복사했어요");
+  } catch {
+    toast("이 브라우저에서는 복사가 안 돼요. PNG로 저장해 주세요");
+  }
+}
+
+async function saveImage() {
+  try {
+    const url = URL.createObjectURL(await boardPng());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${D.board.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "그림"}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast("PNG로 저장했어요");
+  } catch {
+    toast("저장하지 못했어요. 다시 시도해 주세요");
+  }
+}
+
+function rename() {
+  const button = $(".bar-name");
+  const input = document.createElement("input");
+  input.className = "bar-name";
+  input.value = D.board.title;
+  input.maxLength = 120;
+  input.setAttribute("aria-label", "그림 이름");
+  let done = false;
+  const finish = async (keep) => {
+    if (done) return;
+    done = true;
+    const title = input.value.trim();
+    if (keep && title && title !== D.board.title) {
+      D.board.title = title;
+      try {
+        const saved = await api("/api/desk/draw", { id: D.board.id, title });
+        D.board.rev = saved.rev;
+      } catch {
+        toast("이름을 바꾸지 못했어요");
+      }
+      refresh();
+    }
+    renderBar();
+  };
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.isComposing) return;
+    if (event.key === "Enter") finish(true);
+    if (event.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+  button.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+async function removeBoard() {
+  const { id } = D.board;
+  try {
+    await api("/api/desk/delete", { kind: "draw", id });
+  } catch {
+    toast("지우지 못했어요. 다시 시도해 주세요");
+    return;
+  }
+  if (history.state?.draw) history.back();
+  else closeBoard();
+  await refresh();
+  toast("그림을 지웠어요", {
+    action: "되돌리기",
+    run: async () => {
+      await api("/api/desk/restore", { kind: "draw", id }).catch(() => toast("되돌리지 못했어요"));
+      await refresh();
+      openBoard(id);
+    },
+  });
+}
+
+async function newBoard() {
+  if (D.mode === "draw") await leaveDraw();
+  let made;
+  try {
+    made = await api("/api/desk/draw", { title: "새 그림" });
+  } catch {
+    toast("새 그림을 만들지 못했어요. 다시 시도해 주세요");
+    return;
+  }
+  await refresh();
+  await openBoard(made.id);
+  enterDraw();
+}
+
+const ACTIONS = {
+  open: (el) => openBoard(el.dataset.id),
+  back: goBack,
+  new: newBoard,
+  draw: enterDraw,
+  done: leaveDraw,
+  undo,
+  redo,
+  fit: () => fit(true),
+  "zoom-in": () => zoomBy(1.25),
+  "zoom-out": () => zoomBy(0.8),
+  rename,
+  "copy-img": copyImage,
+  "save-img": saveImage,
+  from: () => D.board?.agent && openInShell("dash", `agent=${encodeURIComponent(D.board.agent)}&lens=overview`),
+  more: (el) =>
+    openMenu(
+      el,
+      [
+        { icon: "copy", label: "이미지 복사", run: copyImage },
+        { icon: "download", label: "PNG로 저장", run: saveImage },
+        { icon: "edit", label: "이름 바꾸기", run: rename },
+        { icon: "trash", label: "삭제", danger: true, run: removeBoard },
+      ],
+      D.board?.title,
+    ),
+  retry: () => {
+    DESK.token = takeToken();
+    refresh();
+  },
+};
+
+document.addEventListener("click", (event) => {
+  const tool = event.target.closest("[data-tool], [data-pop], [data-color], [data-width]");
+  if (tool) {
+    const d = tool.dataset;
+    if (d.tool) setTool(d.tool);
+    else if (d.pop) {
+      // The shapes button picks the last shape at once; a second press (or the first, to choose) opens the rest
+      if (d.pop === "shape" && !(D.tool in SHAPES)) D.tool = D.shape;
+      D.pop = D.pop === d.pop ? null : d.pop;
+      renderTools();
+    } else {
+      if (d.color) D.color = Number(d.color);
+      if (d.width) D.width = Number(d.width);
+      // Picking a color or width with the hand or eraser in use means: draw with it
+      if (D.tool === "hand" || D.tool === "eraser") D.tool = "pen";
+      D.pop = null;
+      renderTools();
+    }
+    return;
+  }
+  const el = event.target.closest("[data-act]");
+  if (el) ACTIONS[el.dataset.act]?.(el);
+});
+
+// ---------- Live ----------
+
+let refreshing = null;
+
+function refresh() {
+  refreshing ??= reload().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function reload() {
+  let items;
+  try {
+    items = (await api("/api/desk/list?kind=draw")).items;
+  } catch (error) {
+    setConn(error.status === 401 ? "token" : "offline");
+    return;
+  }
+  const before = D.items;
+  const wasOk = D.state === "ok";
+  D.state = "ok";
+  D.items = items;
+  const known = new Set((before ?? []).map((i) => i.id));
+  const arrived = before ? items.filter((i) => !known.has(i.id)) : [];
+  arrived.forEach((i) => D.enter.add(i.id));
+  renderList();
+  if (!wasOk || !D.open) renderIdle();
+
+  const current = itemOf(D.open);
+  if (D.open && before && !current) closeBoard();
+  else if (current && D.board && current.rev !== D.board.rev && !D.saving) await reloadBoard();
+
+  const news = arrived.filter((i) => i.by === "ai");
+  if (!news.length) return;
+  const newest = news[0];
+  // Looking at the latest drawing (or none) on a wide screen: follow to the new one. Otherwise only tell.
+  const following = wide() && D.mode === "view" && (!D.open || D.open === before[0]?.id);
+  if (following) openBoard(newest.id, { nav: false, arrived: true });
+  else if (D.open) toast(`새 그림: ${newest.title}`, { action: "보기", run: () => openBoard(newest.id, { arrived: true }) });
+}
+
+function setConn(state) {
+  if (D.state === state) return;
+  const had = D.state === "ok";
+  D.state = state;
+  if (!D.items) {
+    renderList();
+    renderIdle();
+    showMain(false);
+  } else if (had && state === "offline") toast("연결이 끊겼어요. 다시 이어지면 알아서 새로 불러올게요", { ms: 4500 });
+  else if (state === "token") {
+    D.items = null;
+    D.open = null;
+    D.board = null;
+    D.mode = "view";
+    renderList();
+    renderIdle();
+    showMain(false);
+  }
+}
+
+function openFromHash() {
+  const id = new URLSearchParams(location.hash.slice(1)).get("id");
+  if (id && /^[a-z0-9]{4,16}$/.test(id)) openBoard(id);
+  return Boolean(id);
+}
+
+addEventListener("hashchange", openFromHash);
+onShellLink((id) => openBoard(id));
+addEventListener("popstate", () => {
+  if (history.state?.draw || wide() || !D.open) return;
+  leaveDraw().then(closeBoard);
+});
+addEventListener("focus", seeOpen);
+document.addEventListener("visibilitychange", seeOpen);
+addEventListener("pagehide", () => D.dirty && saveInk());
+new ResizeObserver(() => D.board && D.cam.auto && fit()).observe(stage);
+
+let wasWide = wide();
+addEventListener("resize", () => {
+  if (wide() === wasWide) return;
+  wasWide = wide();
+  renderList();
+  if (!D.open) renderIdle();
+});
+
+addEventListener("keydown", (event) => {
+  if (event.isComposing || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "")) return;
+  const mod = event.metaKey || event.ctrlKey;
+  if (D.mode === "draw") {
+    if (mod && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      (event.shiftKey ? redo : undo)();
+      return;
+    }
+    if (event.key === "Escape") return void (D.pop ? closePop() : leaveDraw());
+    if (event.key === " ") {
+      spaceDown = true;
+      event.preventDefault();
+      return;
+    }
+    const tool = { h: "hand", v: "hand", p: "pen", m: "hl", e: "eraser", a: "arrow", l: "line", r: "rect", o: "ellipse", t: "text" }[event.key.toLowerCase()];
+    if (tool && !mod && !event.altKey) return void setTool(tool);
+  }
+  if (mod || event.altKey || !D.board) return;
+  if (event.key === "f" || event.key === "0") fit(true);
+  else if (event.key === "+" || event.key === "=") zoomBy(1.25);
+  else if (event.key === "-") zoomBy(0.8);
+  else if (event.key === "Escape" && !wide()) goBack();
+  else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && wide() && D.mode === "view" && D.items?.length) {
+    const ids = D.items.map((i) => i.id);
+    const next = ids[Math.max(0, Math.min(ids.length - 1, ids.indexOf(D.open) + (event.key === "ArrowDown" ? 1 : -1)))];
+    if (next && next !== D.open) {
+      event.preventDefault();
+      openBoard(next).then(() => $("#list .card.on")?.scrollIntoView({ block: "nearest" }));
+    }
+  }
+});
+addEventListener("keyup", (event) => event.key === " " && (spaceDown = false));
+
+setInterval(() => D.items && !document.hidden && renderList(), 30_000);
+
+$('.side-head [data-act="new"]').innerHTML = `${icon("edit", 18)}직접 그리기`;
+renderList();
+renderIdle();
+if (location.hash.includes("t=")) {
+  const keep = new URLSearchParams(location.hash.slice(1)).get("id");
+  history.replaceState(null, "", location.pathname + (keep ? `#id=${keep}` : ""));
+}
+await refresh();
+if (!openFromHash() && wide() && D.items?.length) {
+  let last = null;
+  try {
+    last = localStorage.getItem(LAST_KEY);
+  } catch {
+    // start at the newest
+  }
+  openBoard(itemOf(last) ? last : D.items[0].id);
+}
+watch("draw", refresh, (state) => {
+  if (state !== "ok") setConn(state);
+  else if (D.state !== "ok") refresh();
+});
+
+</script>
+</body>
+</html>
