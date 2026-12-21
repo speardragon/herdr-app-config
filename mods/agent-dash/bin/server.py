@@ -14,6 +14,7 @@ kept across restarts and the server stays up when idle, so a link saved on a pho
 """
 
 import base64
+import hashlib
 import hmac
 import io
 import json
@@ -25,8 +26,9 @@ import subprocess
 import sys
 import threading
 import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BIN)
@@ -39,6 +41,7 @@ os.environ["PATH"] = os.pathsep.join([*os.environ.get("PATH", "").split(os.paths
 import cc_subs  # noqa: E402
 import desk_store  # noqa: E402
 import me  # noqa: E402
+import media_store  # noqa: E402
 import transcript  # noqa: E402
 import tx_claude  # noqa: E402
 
@@ -342,6 +345,28 @@ class Sessions:
 AGENTS = Agents()
 SESSIONS = Sessions()
 LAST_REQUEST = [time.time()]
+_THUMB_TOKENS_LOCK = threading.Lock()
+_THUMB_TOKENS = {}
+
+
+def _mint_thumb_token():
+    tok = secrets.token_hex(16)
+    now = time.time()
+    with _THUMB_TOKENS_LOCK:
+        for k, exp in list(_THUMB_TOKENS.items()):
+            if exp < now:
+                _THUMB_TOKENS.pop(k, None)
+        _THUMB_TOKENS[tok] = now + 20.0
+    return tok
+
+
+def _check_thumb_token(tok):
+    if not tok:
+        return False
+    now = time.time()
+    with _THUMB_TOKENS_LOCK:
+        exp = _THUMB_TOKENS.get(tok, 0.0)
+        return exp >= now
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -371,6 +396,34 @@ class Handler(BaseHTTPRequestHandler):
     def token_ok(self):
         return hmac.compare_digest(self.headers.get("X-Agent-Dash-Token", ""), self.server.token)
 
+    def media_cookie_value(self):
+        return hmac.new(self.server.token.encode("utf-8"), b"herdr-media-v1", hashlib.sha256).hexdigest()
+
+    def media_auth_ok(self):
+        if self.token_ok():
+            return True
+        raw_cookie = self.headers.get("Cookie") or ""
+        if not raw_cookie:
+            return False
+        jar = SimpleCookie()
+        try:
+            jar.load(raw_cookie)
+        except Exception:
+            return False
+        morsel = jar.get("herdr_media")
+        return bool(morsel and hmac.compare_digest(morsel.value, self.media_cookie_value()))
+
+    def do_HEAD(self):  # noqa: N802
+        if not self.host_ok():
+            return self.reply(403, b"", "text/plain")
+        url = urlparse(self.path)
+        if url.path.startswith("/raw/"):
+            if not self.media_auth_ok():
+                return self.reply(401, b"", "text/plain")
+            LAST_REQUEST[0] = time.time()
+            return self.raw_get(url.path, head=True)
+        return self.reply(404, b"", "text/plain")
+
     def do_GET(self):  # noqa: N802 (http.server's naming)
         if not self.host_ok():
             return self.reply(403, "forbidden", "text/plain")
@@ -391,6 +444,17 @@ class Handler(BaseHTTPRequestHandler):
             ext = m.group(1).rsplit(".", 1)[1]
             mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[ext]
             return self.static(os.path.join(WEB, "assets", m.group(1)), mime, cache="public, max-age=86400")
+        if url.path.startswith("/raw/"):
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            via_thumb = (
+                url.path.startswith("/raw/html/")
+                and self.client_address[0] == "127.0.0.1"
+                and _check_thumb_token(q.get("_ht", ""))
+            )
+            if not via_thumb and not self.media_auth_ok():
+                return self.reply(401, "unauthorized", "text/plain")
+            LAST_REQUEST[0] = time.time()
+            return self.raw_get(url.path, head=False, set_media_cookie=via_thumb)
         if not url.path.startswith("/api/"):
             return self.reply(404, "not found", "text/plain")
         if not self.token_ok():
@@ -403,10 +467,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"error": str(error)}, 500)
 
     def do_POST(self):  # noqa: N802
-        """Writes from the memo and draw apps (a person editing). Agents write the files directly."""
+        """Writes from the memo and draw apps (a person editing), plus media cookie session setup."""
         if not self.host_ok():
             return self.reply(403, "forbidden", "text/plain")
         url = urlparse(self.path)
+        if url.path == "/api/media/session":
+            if not self.token_ok():
+                return self.json({"error": "token"}, 401)
+            LAST_REQUEST[0] = time.time()
+            # Drain any request body cleanly
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if size > 0:
+                    self.rfile.read(min(size, 4096))
+            except ValueError:
+                pass
+            data = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Set-Cookie", f"herdr_media={self.media_cookie_value()}; Path=/raw/; HttpOnly; SameSite=Strict")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if not url.path.startswith("/api/desk/"):
             return self.reply(404, "not found", "text/plain")
         if not self.token_ok():
@@ -464,12 +549,109 @@ class Handler(BaseHTTPRequestHandler):
         with open(path, "rb") as fh:
             self.reply(200, fh.read(), kind, cache=cache)
 
+    def stream_file(self, full, kind, head=False, cache="no-store", set_media_cookie=False):
+        if not os.path.isfile(full):
+            return self.reply(404, b"" if head else "not found", "text/plain")
+        total = os.path.getsize(full)
+        rng = media_store.parse_range(self.headers.get("Range"), total)
+        if rng == "invalid":
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{total}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if rng is None:
+            start, end = 0, max(0, total - 1)
+            length = total
+            code = 200
+        else:
+            start, end = rng
+            length = end - start + 1
+            code = 206
+
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if set_media_cookie:
+            self.send_header("Set-Cookie", f"herdr_media={self.media_cookie_value()}; Path=/raw/; HttpOnly; SameSite=Strict")
+        self.end_headers()
+        if head or length == 0:
+            return
+        try:
+            with open(full, "rb") as fh:
+                if start:
+                    fh.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = fh.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def raw_get(self, path, head=False, set_media_cookie=False):
+        if path.startswith("/raw/html/"):
+            rel = unquote(path[len("/raw/html/"):])
+            full = media_store.safe_join(media_store.html_root(), rel)
+            if not full or not os.path.isfile(full):
+                return self.reply(404, b"" if head else "not found", "text/plain")
+            ext = os.path.splitext(full)[1].lower()
+            cache = "no-store" if ext in media_store.HTML_EXTS else "private, max-age=300"
+            return self.stream_file(full, media_store.mime_for(full), head=head, cache=cache, set_media_cookie=set_media_cookie)
+        if path.startswith("/raw/html-thumb/"):
+            rel = unquote(path[len("/raw/html-thumb/"):])
+            port = self.server.server_address[1]
+            rtok = _mint_thumb_token()
+            render_url = f"http://127.0.0.1:{port}/raw/html/{quote(rel, safe='/')}?_ht={rtok}"
+            thumb_path, mime = media_store.ensure_html_thumb(rel, render_url=render_url)
+            if not thumb_path or not mime:
+                return self.reply(404, b"" if head else "not found", "text/plain")
+            return self.stream_file(thumb_path, mime, head=head, cache="private, max-age=86400")
+        if path.startswith("/raw/video/"):
+            rel = unquote(path[len("/raw/video/"):])
+            full = media_store.safe_join(media_store.video_root(), rel)
+            if not full or not os.path.isfile(full) or os.path.splitext(full)[1].lower() not in media_store.VIDEO_EXTS:
+                return self.reply(404, b"" if head else "not found", "text/plain")
+            return self.stream_file(full, media_store.mime_for(full), head=head, cache="private, max-age=3600")
+        if path.startswith("/raw/thumb/"):
+            rel = unquote(path[len("/raw/thumb/"):])
+            thumb_path, mime = media_store.ensure_thumb(rel)
+            if not thumb_path or not mime:
+                return self.reply(404, b"" if head else "not found", "text/plain")
+            return self.stream_file(thumb_path, mime, head=head, cache="private, max-age=86400")
+        if path.startswith("/raw/sub/"):
+            rel = unquote(path[len("/raw/sub/"):])
+            full = media_store.safe_join(media_store.video_root(), rel)
+            ext = os.path.splitext(full or "")[1].lower()
+            if not full or not os.path.isfile(full) or ext not in media_store.SUB_EXTS:
+                return self.reply(404, b"" if head else "not found", "text/plain")
+            with open(full, "rb") as fh:
+                raw_bytes = fh.read()
+            try:
+                text = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                text = raw_bytes.decode("cp949", errors="replace")
+            vtt = media_store.srt_to_vtt(text) if ext == ".srt" else text
+            return self.reply(200, b"" if head else vtt, "text/vtt; charset=utf-8", cache="private, max-age=3600")
+        return self.reply(404, b"" if head else "not found", "text/plain")
+
     def api(self, path, q):
         if path.startswith("/api/desk/"):
             try:
                 return self.json(self.desk_get(path, q))
             except desk_store.DeskError as error:
                 return self.json({"error": str(error), **error.more}, error.code)
+        if path == "/api/html/list":
+            return self.json(media_store.list_html(force=q.get("refresh") == "1"))
+        if path == "/api/video/list":
+            return self.json(media_store.list_video(force=q.get("refresh") == "1"))
         if path == "/api/focus-state":
             exe = herdr_app()
             code, out = run([exe, "status"], timeout=3) if exe else (1, "")

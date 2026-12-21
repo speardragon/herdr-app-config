@@ -125,7 +125,12 @@ export default class Jenkins extends View {
   // ---- chip -----------------------------------------------------------
 
   openFromChip(running) {
-    if (find(find(layout(), "panel-body"), "builds")) {
+    const body = find(layout(), "panel-body");
+    if (find(body, "builds")) {
+      if (!find(layout(), "panel")?.hidden && body.active === "builds") {
+        run("layout.hide", { id: "panel" });
+        return;
+      }
       focusPipeline(running.length === 1 ? running[0].name : null);
       run("layout.select", { stack: "panel-body", child: "builds" });
       run("layout.show", { id: "panel" });
