@@ -1,16 +1,26 @@
 {
-  "zoom": 1,
+  "layouts": {
+    "main": {
+      "sidebar_button": "rail",
+      "space_marks": "color",
+      "helpers": "show",
+      "pane_gaps": "off"
+    }
+  },
+  "zoom": 0.8999999761581421,
   "sounds": {
     "enabled": true
   },
   "font_ligatures": false,
-  "terminal_line_height": 1,
-  "terminal_cell_width": 1,
-  "terminal_scroll_speed": 1,
+  "terminal_rtl": false,
+  "terminal_line_height": 1.0,
+  "terminal_cell_width": 1.0,
+  "terminal_scroll_speed": 1.0,
   "ui_font": "Geist",
   "telemetry": false,
   "minimum_contrast": 1.600000023841858,
   "appearance": "dark",
+  "updates": "notify",
   "colors": {
     "ansi1": "#ef6b73",
     "ansi10": "#b5e08f",
@@ -37,14 +47,5 @@
     "input": "#ffffff55",
     "muted": "#d4d7de",
     "selected": "#ffffff26"
-  },
-  "layouts": {
-    "main": {
-      "sidebar_button": "rail",
-      "space_marks": "color",
-      "helpers": "show",
-      "pane_gaps": "off"
-    }
-  },
-  "updates": "notify"
+  }
 }
